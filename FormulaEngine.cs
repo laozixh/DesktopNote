@@ -73,7 +73,8 @@ namespace DesktopNote
             End, Number, Identifier,
             Plus, Minus, Star, Slash, Caret, Percent,
             LParen, RParen, Comma,
-            Eq, Ne, Lt, Gt, Le, Ge
+            Eq, Ne, Lt, Gt, Le, Ge,
+            ConvertOp
         }
 
         private struct Token
@@ -121,9 +122,13 @@ namespace DesktopNote
                     return new Token { Kind = TokKind.Number, Number = d, Text = num };
                 }
                 if (char.IsLetter(c) || c == '_') {
+                    if (c == '兑') {
+                        index++;
+                        return new Token { Kind = TokKind.ConvertOp };
+                    }
                     int start = index;
                     index++;
-                    while (index < text.Length && (char.IsLetterOrDigit(text[index]) || text[index] == '_')) index++;
+                    while (index < text.Length && (char.IsLetterOrDigit(text[index]) || text[index] == '_') && text[index] != '兑') index++;
                     return new Token { Kind = TokKind.Identifier, Text = text.Substring(start, index - start) };
                 }
                 index++;
@@ -176,13 +181,43 @@ namespace DesktopNote
             {
                 if (string.Equals(name, "TRUE", StringComparison.OrdinalIgnoreCase)) return 1;
                 if (string.Equals(name, "FALSE", StringComparison.OrdinalIgnoreCase)) return 0;
-                double v;
-                if (vars.TryGetValue(name, out v)) return v;
-                if (vars.Count > 0) {
-                    foreach (var kv in vars)
-                        if (string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase)) return kv.Value;
-                }
-                throw new FormulaException("#NAME?");
+                return Lookup(vars, name);
+            }
+        }
+
+        private static double Lookup(IDictionary<string, double> vars, string name)
+        {
+            double v;
+            if (vars.TryGetValue(name, out v)) return v;
+            if (vars.Count > 0) {
+                foreach (var kv in vars)
+                    if (string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase)) return kv.Value;
+            }
+            throw new FormulaException("#NAME?");
+        }
+
+        /// <summary>
+        /// Postfix currency conversion: "A1 EUR兑 USA" = A1 * rate(EUR) / rate(USA).
+        /// Rates are looked up in the formula variables (live feed aliases, note/settings overrides, cells).
+        /// </summary>
+        private sealed class ConversionNode : Node
+        {
+            private readonly Node amount;
+            private readonly string fromCurrency;
+            private readonly string toCurrency;
+            internal ConversionNode(Node amount, string fromCurrency, string toCurrency)
+            {
+                this.amount = amount;
+                this.fromCurrency = fromCurrency;
+                this.toCurrency = toCurrency;
+            }
+            internal override double Eval(IDictionary<string, double> vars)
+            {
+                double value = amount.Eval(vars);
+                double fromRate = Lookup(vars, fromCurrency);
+                double toRate = Lookup(vars, toCurrency);
+                if (fromRate <= 0 || toRate <= 0) throw new FormulaException("#VALUE!");
+                return value * fromRate / toRate;
             }
         }
 
@@ -521,7 +556,27 @@ namespace DesktopNote
             private Node ParsePostfix()
             {
                 Node node = ParsePrimary();
-                while (Accept(TokKind.Percent)) node = new PercentNode(node);
+                while (true) {
+                    if (Accept(TokKind.Percent)) {
+                        node = new PercentNode(node);
+                        continue;
+                    }
+                    if (current.Kind == TokKind.Identifier) {
+                        string fromName = current.Text;
+                        Advance();
+                        if (current.Kind != TokKind.ConvertOp) throw new FormulaException("#SYNTAX");
+                        while (current.Kind == TokKind.ConvertOp) {
+                            Advance();
+                            if (current.Kind != TokKind.Identifier) throw new FormulaException("#SYNTAX");
+                            string toName = current.Text;
+                            Advance();
+                            node = new ConversionNode(node, fromName, toName);
+                            fromName = toName;
+                        }
+                        continue;
+                    }
+                    break;
+                }
                 return node;
             }
 

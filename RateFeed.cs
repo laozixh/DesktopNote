@@ -29,6 +29,7 @@ namespace DesktopNote
         private static DateTime lastSuccessUtc = DateTime.MinValue;
         private static string lastError = "";
         private static string lastUpdateText = "";
+        private static string lastSource = "";
 
         internal static event Action RatesChanged;
 
@@ -50,6 +51,11 @@ namespace DesktopNote
         internal static string LastUpdateText
         {
             get { lock (Sync) { return lastUpdateText; } }
+        }
+
+        internal static string LastSource
+        {
+            get { lock (Sync) { return lastSource; } }
         }
 
         private static Dictionary<string, string> BuildAliases()
@@ -129,36 +135,127 @@ namespace DesktopNote
             try {
                 if (!File.Exists(cachePath)) return;
                 string json = File.ReadAllText(cachePath, Encoding.UTF8);
-                ParseResponse(json, false);
+                ParseResponseInternal(json, false, "cache");
             }
             catch { }
         }
 
         private static void Fetch()
         {
-            string json;
+            string primaryError;
             try {
-                try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; } catch { }
-                var req = (HttpWebRequest)WebRequest.Create(ApiUrl);
-                req.Method = "GET";
-                req.Timeout = 15000;
-                req.ReadWriteTimeout = 15000;
-                req.UserAgent = "DesktopNote/1.0";
-                using (var resp = (HttpWebResponse)req.GetResponse())
-                using (var stream = resp.GetResponseStream())
-                using (var reader = new StreamReader(stream, Encoding.UTF8)) {
-                    json = reader.ReadToEnd();
-                }
+                string json = DownloadString(ApiUrl, 15000, "DesktopNote/1.0");
+                if (ParseResponseInternal(json, true, "yousheng186")) return;
+                lock (Sync) { primaryError = lastError; }
             }
             catch (Exception ex) {
-                lock (Sync) { lastError = ex.Message; }
-                return;
+                primaryError = ex.Message;
             }
-            ParseResponse(json, true);
+
+            // 游盛186 不可用（接口失效、超时、解析失败）时，回退到 Google 实时搜索/Google Finance 汇率
+            string googleError;
+            if (TryFetchGoogle(out googleError)) return;
+
+            // Google 也被拦截时，用开放汇率接口作最后兜底（拿不到的币种沿用缓存）
+            string openErError;
+            if (TryFetchOpenErApi(out openErError)) return;
+
+            lock (Sync) {
+                lastError = "游盛186: " + primaryError + "；Google: " + googleError + "；开放汇率: " + openErError;
+            }
+        }
+
+        private static bool TryFetchOpenErApi(out string error)
+        {
+            error = "";
+            try {
+                string json = DownloadString("https://open.er-api.com/v6/latest/USD", 12000, "DesktopNote/1.0");
+                Dictionary<string, double> parsed;
+                if (!TryParseOpenErRates(json, out parsed)) {
+                    error = "返回数据无效";
+                    return false;
+                }
+                var merged = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+                lock (Sync) {
+                    foreach (KeyValuePair<string, double> kv in codeRates) merged[kv.Key] = kv.Value;
+                }
+                foreach (KeyValuePair<string, double> kv in parsed) merged[kv.Key] = kv.Value;
+                var newAliasRates = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+                foreach (KeyValuePair<string, double> kv in merged) newAliasRates[kv.Key] = kv.Value;
+                foreach (KeyValuePair<string, string> kv in AliasToCode) {
+                    double rate;
+                    if (merged.TryGetValue(kv.Value, out rate)) newAliasRates[kv.Key] = rate;
+                }
+                ApplyRates(merged, newAliasRates,
+                    "open.er-api " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), "open-er-api");
+                RaiseRatesChanged();
+                return true;
+            }
+            catch (Exception ex) {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Parse open.er-api.com/v6/latest/USD: rates maps 1 USD = X foreign, convert to
+        /// "1 unit foreign = ? USD" (the convention used by yousheng186's ratio field).
+        /// </summary>
+        internal static bool TryParseOpenErRates(string json, out Dictionary<string, double> usdRates)
+        {
+            usdRates = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(json)) return false;
+            try {
+                var root = new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object>;
+                if (root == null) return false;
+                if (!string.Equals(GetString(root, "result"), "success", StringComparison.OrdinalIgnoreCase)) return false;
+                object ratesObj;
+                if (!root.TryGetValue("rates", out ratesObj)) return false;
+                var rates = ratesObj as Dictionary<string, object>;
+                if (rates == null) return false;
+                foreach (KeyValuePair<string, object> kv in rates) {
+                    double perUsd = ToDouble(kv.Value);
+                    if (perUsd <= 0 || double.IsNaN(perUsd) || double.IsInfinity(perUsd)) continue;
+                    usdRates[kv.Key.ToUpperInvariant()] = 1.0 / perUsd;
+                }
+            }
+            catch { return false; }
+            if (usdRates.Count == 0) return false;
+            usdRates["USD"] = 1.0;
+            return true;
+        }
+
+        private static double ToDouble(object value)
+        {
+            if (value == null) return 0;
+            try { return Convert.ToDouble(value, CultureInfo.InvariantCulture); }
+            catch { return 0; }
+        }
+
+        private static string DownloadString(string url, int timeoutMs, string userAgent)
+        {
+            try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; } catch { }
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = "GET";
+            req.Timeout = timeoutMs;
+            req.ReadWriteTimeout = timeoutMs;
+            req.UserAgent = userAgent;
+            req.Accept = "text/html,application/json,*/*";
+            req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (var stream = resp.GetResponseStream())
+            using (var reader = new StreamReader(stream, Encoding.UTF8)) {
+                return reader.ReadToEnd();
+            }
         }
 
         /// <summary>Parse the yousheng186 JSON payload. Returns true when at least one rate was loaded.</summary>
         internal static bool ParseResponse(string json, bool saveCache)
+        {
+            return ParseResponseInternal(json, saveCache, "yousheng186");
+        }
+
+        private static bool ParseResponseInternal(string json, bool saveCache, string source)
         {
             if (string.IsNullOrEmpty(json)) return false;
             var newCodeRates = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
@@ -197,13 +294,7 @@ namespace DesktopNote
                 if (newCodeRates.TryGetValue(kv.Value, out rate)) newAliasRates[kv.Key] = rate;
             }
 
-            lock (Sync) {
-                codeRates = newCodeRates;
-                aliasRates = newAliasRates;
-                lastSuccessUtc = DateTime.UtcNow;
-                lastError = "";
-                lastUpdateText = updateText;
-            }
+            ApplyRates(newCodeRates, newAliasRates, updateText, source);
             if (saveCache && !string.IsNullOrEmpty(cachePath)) {
                 try {
                     string dir = Path.GetDirectoryName(cachePath);
@@ -212,8 +303,190 @@ namespace DesktopNote
                 }
                 catch { }
             }
+            RaiseRatesChanged();
+            return true;
+        }
+
+        private static void ApplyRates(Dictionary<string, double> newCodeRates,
+            Dictionary<string, double> newAliasRates, string updateText, string source)
+        {
+            lock (Sync) {
+                codeRates = newCodeRates;
+                aliasRates = newAliasRates;
+                lastSuccessUtc = DateTime.UtcNow;
+                lastError = "";
+                lastUpdateText = updateText ?? "";
+                lastSource = source ?? "";
+            }
+        }
+
+        private static void RaiseRatesChanged()
+        {
             Action handler = RatesChanged;
             if (handler != null) handler();
+        }
+
+        private static readonly Regex GooglePriceAttrRegex = new Regex(
+            "data-last-price\\s*=\\s*[\"']([0-9][0-9.,]*)[\"']",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex GoogleFinanceClassRegex = new Regex(
+            "class\\s*=\\s*[\"'][^\"']*\\bYMlKec\\b[^\"']*[\"'][^>]*>\\s*([0-9][0-9.,]*)",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex HtmlTagRegex = new Regex("<[^>]+>", RegexOptions.Compiled);
+
+        private static List<string> GetCurrencyCodes()
+        {
+            var list = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, string> kv in AliasToCode) {
+                if (seen.Add(kv.Value)) list.Add(kv.Value);
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Fallback source: Google 实时搜索（"1 CODE to USD"） / Google Finance 行情页.
+        /// 只读取每个币种相对 USD 的汇率，拿不到的部分沿用已有缓存。
+        /// </summary>
+        private static bool TryFetchGoogle(out string error)
+        {
+            error = "";
+            List<string> codes = GetCurrencyCodes();
+            var found = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            found["USD"] = 1.0;
+            var gate = new object();
+            string firstError = "";
+            int completed = 0;
+            try {
+                System.Threading.Tasks.Parallel.ForEach(codes,
+                    new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 6 },
+                    delegate(string code) {
+                        try {
+                            double rate;
+                            if (TryFetchGoogleRate(code, out rate)) {
+                                lock (gate) { found[code] = rate; }
+                            }
+                        }
+                        catch (Exception ex) {
+                            lock (gate) { if (firstError.Length == 0) firstError = ex.Message; }
+                        }
+                        finally {
+                            Interlocked.Increment(ref completed);
+                        }
+                    });
+            }
+            catch (Exception ex) {
+                firstError = ex.Message;
+            }
+
+            int fetched = 0;
+            lock (gate) {
+                foreach (string code in codes) {
+                    if (!string.Equals(code, "USD", StringComparison.OrdinalIgnoreCase) && found.ContainsKey(code)) fetched++;
+                }
+            }
+            if (fetched == 0) {
+                error = firstError.Length > 0 ? firstError : "Google 未返回可用汇率";
+                return false;
+            }
+
+            var merged = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            lock (Sync) {
+                foreach (KeyValuePair<string, double> kv in codeRates) merged[kv.Key] = kv.Value;
+            }
+            lock (gate) {
+                foreach (KeyValuePair<string, double> kv in found) merged[kv.Key] = kv.Value;
+            }
+            var newAliasRates = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, double> kv in merged) newAliasRates[kv.Key] = kv.Value;
+            foreach (KeyValuePair<string, string> kv in AliasToCode) {
+                double rate;
+                if (merged.TryGetValue(kv.Value, out rate)) newAliasRates[kv.Key] = rate;
+            }
+            ApplyRates(merged, newAliasRates,
+                "Google " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), "google");
+            RaiseRatesChanged();
+            return true;
+        }
+
+        private static bool TryFetchGoogleRate(string code, out double usdPerUnit)
+        {
+            usdPerUnit = 0;
+            if (string.Equals(code, "USD", StringComparison.OrdinalIgnoreCase)) {
+                usdPerUnit = 1.0;
+                return true;
+            }
+            const string ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+            string html;
+            try {
+                string url = "https://www.google.com/search?q=1+" + Uri.EscapeDataString(code) + "+to+USD&hl=en&gbv=1";
+                html = DownloadString(url, 8000, ua);
+                if (TryParseGoogleRate(html, code, out usdPerUnit)) return true;
+            }
+            catch { }
+            try {
+                string url = "https://www.google.com/finance/quote/" + Uri.EscapeDataString(code) + "-USD?hl=en";
+                html = DownloadString(url, 8000, ua);
+                if (TryParseGoogleRate(html, code, out usdPerUnit)) return true;
+            }
+            catch { }
+            return false;
+        }
+
+        /// <summary>
+        /// Extract "1 CODE = x USD" from Google search HTML, or the last price from a Google Finance
+        /// quote page. Exposed for offline tests.
+        /// </summary>
+        internal static bool TryParseGoogleRate(string html, string code, out double usdPerUnit)
+        {
+            usdPerUnit = 0;
+            if (string.IsNullOrEmpty(html) || string.IsNullOrEmpty(code)) return false;
+            double value;
+            Match m = GooglePriceAttrRegex.Match(html);
+            if (m.Success && TryParseRateText(m.Groups[1].Value, out value)) {
+                usdPerUnit = value;
+                return true;
+            }
+            m = GoogleFinanceClassRegex.Match(html);
+            if (m.Success && TryParseRateText(m.Groups[1].Value, out value)) {
+                usdPerUnit = value;
+                return true;
+            }
+            string plain = WebUtility.HtmlDecode(html);
+            plain = HtmlTagRegex.Replace(plain, " ");
+            plain = Regex.Replace(plain, "\\s+", " ");
+            string escapedCode = Regex.Escape(code);
+            string pattern1 = "1\\s+" + escapedCode + "\\s*=\\s*([0-9][0-9.,]*)\\s*(?:USD|US\\s*Dollars?|US\\$|美元)";
+            m = Regex.Match(plain, pattern1, RegexOptions.IgnoreCase);
+            if (m.Success && TryParseRateText(m.Groups[1].Value, out value)) {
+                usdPerUnit = value;
+                return true;
+            }
+            string pattern2 = "1\\s+" + escapedCode + "\\s*(?:equals|=|is)\\s*([0-9][0-9.,]*)\\s*(?:USD|US\\s*Dollars?|US\\$|美元)";
+            m = Regex.Match(plain, pattern2, RegexOptions.IgnoreCase);
+            if (m.Success && TryParseRateText(m.Groups[1].Value, out value)) {
+                usdPerUnit = value;
+                return true;
+            }
+            m = Regex.Match(plain,
+                "1\\s+[A-Za-z\\u00C0-\\u024F]+\\s*=\\s*([0-9][0-9.,]*)\\s+(?:USD|US\\s+Dollars?)",
+                RegexOptions.IgnoreCase);
+            if (m.Success && TryParseRateText(m.Groups[1].Value, out value)) {
+                usdPerUnit = value;
+                return true;
+            }
+            return false;
+        }
+
+        private static bool TryParseRateText(string text, out double value)
+        {
+            value = 0;
+            if (string.IsNullOrEmpty(text)) return false;
+            string cleaned = text.Replace(",", "").Trim();
+            double v;
+            if (!double.TryParse(cleaned, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) return false;
+            if (double.IsNaN(v) || double.IsInfinity(v) || v <= 0) return false;
+            value = v;
             return true;
         }
 
