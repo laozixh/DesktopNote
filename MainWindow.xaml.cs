@@ -710,9 +710,50 @@ namespace DesktopNote
             while (vEnd < visible.Length && !char.IsWhiteSpace(visible[vEnd])) vEnd++;
             int rStart = VisibleToRawOffset(cells, vStart, raw.Length);
             int rEnd = VisibleToRawOffset(cells, vEnd, raw.Length);
-            TextPointer start = paragraph.ContentStart.GetPositionAtOffset(rStart, LogicalDirection.Forward);
-            TextPointer end = paragraph.ContentStart.GetPositionAtOffset(rEnd, LogicalDirection.Forward);
+            TextPointer start = GetParagraphPointerAtRawOffset(paragraph, rStart);
+            TextPointer end = GetParagraphPointerAtRawOffset(paragraph, rEnd);
             RTB_Main.Selection.Select(start ?? paragraph.ContentStart, end ?? paragraph.ContentEnd);
+        }
+
+        // paragraph.ContentStart.GetPositionAtOffset counts inline element boundaries as symbols,
+        // so it drifts by one per Run. Walk the inline tree and use each Run's own ContentStart instead.
+        private static TextPointer GetParagraphPointerAtRawOffset(Paragraph paragraph, int rawOffset)
+        {
+            if (paragraph == null) return null;
+            int remaining = Math.Max(0, rawOffset);
+            TextPointer pointer = FindPointerInInlineCollection(paragraph.Inlines, ref remaining);
+            if (pointer != null) return pointer;
+            return remaining == 0 ? paragraph.ContentStart : paragraph.ContentEnd;
+        }
+
+        private static TextPointer FindPointerInInlineCollection(InlineCollection inlines, ref int remaining)
+        {
+            if (inlines == null) return null;
+            foreach (Inline inline in inlines) {
+                Run run = inline as Run;
+                if (run != null) {
+                    string text = run.Text ?? "";
+                    if (remaining <= text.Length)
+                        return run.ContentStart.GetPositionAtOffset(remaining, LogicalDirection.Forward);
+                    remaining -= text.Length;
+                    continue;
+                }
+                Span span = inline as Span;
+                if (span != null) {
+                    TextPointer nested = FindPointerInInlineCollection(span.Inlines, ref remaining);
+                    if (nested != null) return nested;
+                    continue;
+                }
+                LineBreak lineBreak = inline as LineBreak;
+                if (lineBreak != null) {
+                    int length = new TextRange(lineBreak.ContentStart, lineBreak.ContentEnd).Text.Length;
+                    if (length <= 0) length = 1;
+                    if (remaining <= length)
+                        return remaining == 0 ? lineBreak.ContentStart : lineBreak.ContentEnd;
+                    remaining -= length;
+                }
+            }
+            return null;
         }
 
         private static int RawToVisibleOffset(List<FormulaCodec.FormulaCell> cells, int rawOffset, int visibleLength)
