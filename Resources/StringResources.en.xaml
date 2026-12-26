@@ -11,7 +11,7 @@
     <sys:String x:Key="label_formula">Formula</sys:String>
     <sys:String x:Key="label_formula_result">Result</sys:String>
     <sys:String x:Key="label_formula_vars">Rate variables</sys:String>
-    <sys:String x:Key="label_formula_hint">One per line: NAME=value, e.g. NGN_PER_CNY=221.5. Applies to this note only.</sys:String>
+    <sys:String x:Key="label_formula_hint">You can also type NAME=value lines directly in the note (e.g. NGN_PER_CNY=221.5); editing them recalculates formulas below automatically. These extra variables are optional and note text wins on conflicts.</sys:String>
     <sys:String x:Key="tooltip_formula">Formula / Rates (Ctrl + Shift + =)</sys:String>
     <sys:String x:Key="button_formula_apply">Apply &amp; Recalc</sys:String>
     <sys:String x:Key="button_formula_insert">Insert</sys:String>

@@ -42,12 +42,32 @@ namespace DesktopNote
 
         internal static Dictionary<string, double> GetVariables(MainWindow win)
         {
-            Dictionary<string, double> vars;
+            string settingVars = (win != null && win.CurrentSetting != null) ? win.CurrentSetting.FormulaVariables : null;
+            return CombineVariables(GetNoteText(win), settingVars);
+        }
+
+        /// <summary>
+        /// Variables defined in the note text (NAME=value lines) win over the optional
+        /// extra variables saved for the note in the formula window.
+        /// </summary>
+        internal static Dictionary<string, double> CombineVariables(string noteText, string settingVariables)
+        {
+            var vars = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, double> fromSettings;
             string bad;
-            if (win == null || win.CurrentSetting == null ||
-                !FormulaCodec.TryParseVariables(win.CurrentSetting.FormulaVariables, out vars, out bad))
-                return new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            if (FormulaCodec.TryParseVariables(settingVariables, out fromSettings, out bad)) {
+                foreach (KeyValuePair<string, double> kv in fromSettings) vars[kv.Key] = kv.Value;
+            }
+            Dictionary<string, double> fromText = FormulaCodec.ParseTextVariables(noteText);
+            foreach (KeyValuePair<string, double> kv in fromText) vars[kv.Key] = kv.Value;
             return vars;
+        }
+
+        internal static string GetNoteText(MainWindow win)
+        {
+            if (win == null || win.RTB_Main == null || win.RTB_Main.Document == null) return "";
+            var range = new TextRange(win.RTB_Main.Document.ContentStart, win.RTB_Main.Document.ContentEnd);
+            return range.Text;
         }
 
         internal static void OpenFormulaWindow(MainWindow win, Run run, int cellIndex)
@@ -115,27 +135,32 @@ namespace DesktopNote
         /// Recalculate every formula cell of one note using that note's rate variables.
         /// Returns true when any displayed text changed.
         /// </summary>
+        private static bool recalculating;
+
         internal static bool Recalculate(MainWindow win)
         {
-            if (win == null || win.RTB_Main == null || win.RTB_Main.Document == null || win.CurrentSetting == null)
-                return false;
-            Dictionary<string, double> vars;
-            string badLine;
-            bool varsValid = FormulaCodec.TryParseVariables(win.CurrentSetting.FormulaVariables, out vars, out badLine);
-            bool changed = false;
-            List<Run> runs = CollectRuns(win.RTB_Main.Document);
-            foreach (Run run in runs) {
-                List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(run.Text);
-                if (cells.Count == 0) continue;
-                string newText = RebuildRunText(run.Text, cells, -1, null, vars, varsValid);
-                if (!string.Equals(run.Text, newText, StringComparison.Ordinal)) {
-                    run.Text = newText;
-                    changed = true;
+            if (recalculating) return false;
+            if (win == null || win.RTB_Main == null || win.RTB_Main.Document == null) return false;
+            recalculating = true;
+            try {
+                Dictionary<string, double> vars = GetVariables(win);
+                bool changed = false;
+                List<Run> runs = CollectRuns(win.RTB_Main.Document);
+                foreach (Run run in runs) {
+                    List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(run.Text);
+                    if (cells.Count == 0) continue;
+                    string newText = RebuildRunText(run.Text, cells, -1, null, vars, true);
+                    if (!string.Equals(run.Text, newText, StringComparison.Ordinal)) {
+                        run.Text = newText;
+                        changed = true;
+                    }
+                    if (!Equals(run.Foreground, FormulaBrush)) run.Foreground = FormulaBrush;
                 }
-                Brush brush = varsValid ? FormulaBrush : ErrorBrush;
-                if (!Equals(run.Foreground, brush)) run.Foreground = brush;
+                return changed;
             }
-            return changed;
+            finally {
+                recalculating = false;
+            }
         }
 
         internal static string RebuildRunText(string text, List<FormulaCodec.FormulaCell> cells,

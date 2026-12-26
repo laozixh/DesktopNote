@@ -101,6 +101,8 @@ namespace DesktopNote
                 SetStatus(string.Format(Str("status_formula_var_invalid"), badLine));
                 return;
             }
+            Dictionary<string, double> noteVars = FormulaCodec.ParseTextVariables(FormulaManager.GetNoteText(MainWin));
+            foreach (KeyValuePair<string, double> kv in noteVars) vars[kv.Key] = kv.Value;
             double value;
             string error;
             if (FormulaEngine.TryEvaluate(formula, vars, out value, out error)) {

@@ -323,6 +323,8 @@ namespace DesktopNote
             if (RTB_Main.IsFocused) {
                 SaveCountDown = SaveCountDownValue;
                 TB_Status.Visibility = Visibility.Hidden;
+                //rate lines typed in the note text recalculate every formula below automatically
+                FormulaManager.Recalculate(this);
             }
         }
 

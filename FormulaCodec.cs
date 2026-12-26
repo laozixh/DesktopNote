@@ -144,5 +144,32 @@ namespace DesktopNote
                 if (!(char.IsLetterOrDigit(name[i]) || name[i] == '_')) return false;
             return true;
         }
+
+        /// <summary>
+        /// Extract rate variables defined directly inside the note text.
+        /// A line of the form NAME=number (or NAME＝number) becomes a variable;
+        /// every other line is ignored, so ordinary note text never invalidates formulas.
+        /// </summary>
+        internal static Dictionary<string, double> ParseTextVariables(string text)
+        {
+            var variables = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(text)) return variables;
+            string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            foreach (string raw in lines) {
+                string line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal)) continue;
+                line = line.Replace('＝', '=');
+                int eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                string name = line.Substring(0, eq).Trim();
+                string val = line.Substring(eq + 1).Trim();
+                if (!IsValidName(name)) continue;
+                double d;
+                if (!double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out d) &&
+                    !double.TryParse(val, NumberStyles.Float, CultureInfo.CurrentCulture, out d)) continue;
+                variables[name] = d;
+            }
+            return variables;
+        }
     }
 }
