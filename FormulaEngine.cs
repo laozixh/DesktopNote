@@ -74,7 +74,8 @@ namespace DesktopNote
             Plus, Minus, Star, Slash, Caret, Percent,
             LParen, RParen, Comma,
             Eq, Ne, Lt, Gt, Le, Ge,
-            ConvertOp
+            ConvertOp,
+            Error
         }
 
         private struct Token
@@ -131,6 +132,12 @@ namespace DesktopNote
                     while (index < text.Length && (char.IsLetterOrDigit(text[index]) || text[index] == '_') && text[index] != '兑') index++;
                     return new Token { Kind = TokKind.Identifier, Text = text.Substring(start, index - start) };
                 }
+                if (c == '#') {
+                    int start = index;
+                    while (index < text.Length && !char.IsWhiteSpace(text[index]) && text[index] != '!') index++;
+                    if (index < text.Length && text[index] == '!') index++;
+                    return new Token { Kind = TokKind.Error, Text = text.Substring(start, index - start) };
+                }
                 index++;
                 switch (c) {
                     case '+': return new Token { Kind = TokKind.Plus };
@@ -182,6 +189,16 @@ namespace DesktopNote
                 if (string.Equals(name, "TRUE", StringComparison.OrdinalIgnoreCase)) return 1;
                 if (string.Equals(name, "FALSE", StringComparison.OrdinalIgnoreCase)) return 0;
                 return Lookup(vars, name);
+            }
+        }
+
+        private sealed class ErrorNode : Node
+        {
+            private readonly string code;
+            internal ErrorNode(string code) { this.code = code; }
+            internal override double Eval(IDictionary<string, double> vars)
+            {
+                throw new FormulaException(code);
             }
         }
 
@@ -582,6 +599,11 @@ namespace DesktopNote
 
             private Node ParsePrimary()
             {
+                if (current.Kind == TokKind.Error) {
+                    string code = current.Text;
+                    Advance();
+                    return new ErrorNode(code);
+                }
                 if (current.Kind == TokKind.Number) {
                     double v = current.Number;
                     Advance();

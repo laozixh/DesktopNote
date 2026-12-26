@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
@@ -76,6 +77,22 @@ namespace DesktopNote
             internal int ActualEnd;
             internal string NewText;
         }
+
+        private sealed class SnapshotToken
+        {
+            internal string Address;
+            internal bool IsFormula;
+            internal string Formula;
+            internal string Text;
+        }
+
+        private sealed class SnapshotHolder
+        {
+            internal List<SnapshotToken> Tokens;
+        }
+
+        private static readonly ConditionalWeakTable<MainWindow, SnapshotHolder> snapshots =
+            new ConditionalWeakTable<MainWindow, SnapshotHolder>();
 
         internal static Dictionary<string, double> GetRateVariables(MainWindow win)
         {
@@ -594,6 +611,14 @@ namespace DesktopNote
                 Dictionary<string, double> rateVars = GetRateVariables(win);
                 Dictionary<string, double> noteVars = FormulaCodec.ParseTextVariables(GetNoteText(win));
                 bool changed = false;
+                // keep formula references pointing to the same cells when text before them
+                // is added or removed (cell addresses shift)
+                List<CellToken> initialTokens;
+                Dictionary<string, CellToken> initialByAddress;
+                List<RunCellInfo> initialRunCells;
+                BuildDocumentModel(doc, out initialTokens, out initialByAddress, out initialRunCells);
+                if (RemapReferences(win, initialTokens, initialRunCells))
+                    changed = true;
                 for (int pass = 0; pass < 30; pass++) {
                     bool passChanged = false;
                     List<CellToken> tokens;
@@ -615,11 +640,161 @@ namespace DesktopNote
                     if (passChanged) changed = true;
                     else break;
                 }
+                List<CellToken> finalTokens;
+                Dictionary<string, CellToken> finalByAddress;
+                List<RunCellInfo> finalRunCells;
+                BuildDocumentModel(doc, out finalTokens, out finalByAddress, out finalRunCells);
+                SnapshotHolder holder = snapshots.GetOrCreateValue(win);
+                holder.Tokens = MakeSnapshot(finalTokens, finalRunCells);
                 return changed;
             }
             finally {
                 recalculating = false;
             }
+        }
+
+        private static List<SnapshotToken> MakeSnapshot(List<CellToken> tokens, List<RunCellInfo> runCells)
+        {
+            var formulas = new Dictionary<Run, Dictionary<int, FormulaCodec.FormulaCell>>();
+            foreach (RunCellInfo rc in runCells) {
+                if (rc.Run == null) continue;
+                Dictionary<int, FormulaCodec.FormulaCell> map;
+                if (!formulas.TryGetValue(rc.Run, out map)) {
+                    map = new Dictionary<int, FormulaCodec.FormulaCell>();
+                    formulas[rc.Run] = map;
+                }
+                map[rc.CellIndex] = rc.Cell;
+            }
+            var list = new List<SnapshotToken>();
+            foreach (CellToken t in tokens) {
+                var snap = new SnapshotToken();
+                snap.Address = t.Address;
+                snap.IsFormula = t.CellIndex >= 0;
+                snap.Text = t.Text;
+                if (snap.IsFormula && t.Run != null) {
+                    Dictionary<int, FormulaCodec.FormulaCell> map;
+                    FormulaCodec.FormulaCell cell;
+                    if (formulas.TryGetValue(t.Run, out map) && map.TryGetValue(t.CellIndex, out cell))
+                        snap.Formula = cell.Formula;
+                }
+                list.Add(snap);
+            }
+            return list;
+        }
+
+        private static bool TokensMatch(SnapshotToken a, SnapshotToken b)
+        {
+            if (a.IsFormula != b.IsFormula) return false;
+            if (a.IsFormula) return string.Equals(a.Formula ?? "", b.Formula ?? "", StringComparison.OrdinalIgnoreCase);
+            return string.Equals(a.Text, b.Text, StringComparison.Ordinal);
+        }
+
+        private static string RewriteFormulaRefs(string formula, Dictionary<string, string> map, HashSet<string> removed)
+        {
+            if (string.IsNullOrEmpty(formula)) return formula;
+            return AddressRefRegex.Replace(formula, delegate(Match m) {
+                string id = m.Value;
+                if (removed.Contains(id)) return "#REF!";
+                string rep;
+                if (map.TryGetValue(id, out rep)) return rep;
+                return id;
+            });
+        }
+
+        private static bool RemapReferences(MainWindow win, List<CellToken> tokens, List<RunCellInfo> runCells)
+        {
+            SnapshotHolder holder;
+            if (!snapshots.TryGetValue(win, out holder) || holder.Tokens == null || holder.Tokens.Count == 0) return false;
+            List<SnapshotToken> oldTokens = holder.Tokens;
+            List<SnapshotToken> newTokens = MakeSnapshot(tokens, runCells);
+            if (newTokens.Count == 0) return false;
+            int n = oldTokens.Count, m = newTokens.Count;
+            int[,] dp = new int[n + 1, m + 1];
+            for (int i = n - 1; i >= 0; i--) {
+                for (int j = m - 1; j >= 0; j--) {
+                    if (TokensMatch(oldTokens[i], newTokens[j])) dp[i, j] = dp[i + 1, j + 1] + 1;
+                    else dp[i, j] = Math.Max(dp[i + 1, j], dp[i, j + 1]);
+                }
+            }
+            var oldToNew = new int[n];
+            for (int i = 0; i < n; i++) oldToNew[i] = -1;
+            var matchedNew = new bool[m];
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            int oi = 0, nj = 0;
+            while (oi < n && nj < m) {
+                if (TokensMatch(oldTokens[oi], newTokens[nj])) {
+                    oldToNew[oi] = nj;
+                    matchedNew[nj] = true;
+                    string a = oldTokens[oi].Address, b = newTokens[nj].Address;
+                    if (!string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) map[a] = b;
+                    oi++; nj++;
+                }
+                else if (dp[oi + 1, nj] >= dp[oi, nj + 1]) oi++;
+                else nj++;
+            }
+            // addresses that existed before and are now taken by a different (shifted) token
+            // or are gone entirely. A cell edited in place keeps its own address and is not
+            // treated as removed.
+            var newUnmatchedAddresses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int j = 0; j < m; j++)
+                if (!matchedNew[j] && newTokens[j].Address != null) newUnmatchedAddresses.Add(newTokens[j].Address);
+            var removed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < n; i++) {
+                if (oldToNew[i] >= 0) continue;
+                string a = oldTokens[i].Address;
+                if (a == null) continue;
+                if (!newUnmatchedAddresses.Contains(a)) removed.Add(a);
+            }
+            if (map.Count == 0 && removed.Count == 0) return false;
+
+            var rewrites = new Dictionary<Run, Dictionary<int, string>>();
+            for (int i = 0; i < n; i++) {
+                if (oldToNew[i] < 0 || !oldTokens[i].IsFormula) continue;
+                int j = oldToNew[i];
+                CellToken nt = tokens[j];
+                if (nt.Run == null || nt.CellIndex < 0) continue;
+                string formula = oldTokens[i].Formula ?? "";
+                string rewritten = RewriteFormulaRefs(formula, map, removed);
+                if (string.Equals(rewritten, formula, StringComparison.Ordinal)) continue;
+                Dictionary<int, string> byRun;
+                if (!rewrites.TryGetValue(nt.Run, out byRun)) {
+                    byRun = new Dictionary<int, string>();
+                    rewrites[nt.Run] = byRun;
+                }
+                byRun[nt.CellIndex] = rewritten;
+            }
+            if (rewrites.Count == 0) return false;
+
+            bool changed = false;
+            foreach (KeyValuePair<Run, Dictionary<int, string>> kv in rewrites) {
+                Run run = kv.Key;
+                string raw = run.Text;
+                List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(raw);
+                var sb = new StringBuilder();
+                int cursor = 0;
+                bool any = false;
+                for (int i = 0; i < cells.Count; i++) {
+                    FormulaCodec.FormulaCell cell = cells[i];
+                    if (cell.Open > cursor) sb.Append(raw, cursor, cell.Open - cursor);
+                    string f = cell.Formula;
+                    string nf;
+                    if (kv.Value.TryGetValue(i, out nf) && nf != null && !string.Equals(nf, f, StringComparison.Ordinal)) {
+                        f = nf;
+                        any = true;
+                    }
+                    sb.Append(FormulaCodec.EncodeCell(f, cell.Display));
+                    cursor = cell.End;
+                }
+                if (cursor < raw.Length) sb.Append(raw, cursor, raw.Length - cursor);
+                if (any) {
+                    string updated = sb.ToString();
+                    if (!string.Equals(updated, raw, StringComparison.Ordinal)) {
+                        run.Text = updated;
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
         }
 
         private static bool EvaluateFormulaCells(List<CellToken> tokens, Dictionary<string, CellToken> byAddress,
@@ -707,11 +882,7 @@ namespace DesktopNote
                 string raw = run.Text;
                 List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(raw);
                 string rebuilt = RebuildRunWithDisplays(raw, cells, kv.Value);
-                if (!string.Equals(raw, rebuilt, StringComparison.Ordinal)) {
-                    run.Text = rebuilt;
-                    changed = true;
-                }
-                ResetFormulaColor(run);
+                if (UpdateRunDisplay(run, rebuilt)) changed = true;
             }
             return changed;
         }
@@ -722,6 +893,79 @@ namespace DesktopNote
             if (run == null) return;
             if (Equals(run.Foreground, FormulaBrush) || Equals(run.Foreground, ErrorBrush))
                 run.ClearValue(TextElement.ForegroundProperty);
+        }
+
+        private static bool IsErrorDisplay(string display)
+        {
+            return !string.IsNullOrEmpty(display) && display.StartsWith("#", StringComparison.Ordinal);
+        }
+
+        private static bool UpdateRunDisplay(Run run, string rebuilt)
+        {
+            List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(rebuilt);
+            bool hasError = false;
+            foreach (FormulaCodec.FormulaCell c in cells) {
+                if (IsErrorDisplay(c.Display)) { hasError = true; break; }
+            }
+            bool textChanged = !string.Equals(run.Text, rebuilt, StringComparison.Ordinal);
+            if (!hasError) {
+                if (textChanged) run.Text = rebuilt;
+                ResetFormulaColor(run);
+                return textChanged;
+            }
+            if (cells.Count == 1 && cells[0].Open == 0 && cells[0].End == rebuilt.Length) {
+                if (textChanged) run.Text = rebuilt;
+                run.Foreground = ErrorBrush;
+                return textChanged;
+            }
+            return SplitRunForErrors(run, rebuilt, cells);
+        }
+
+        private static bool SplitRunForErrors(Run run, string rebuilt, List<FormulaCodec.FormulaCell> cells)
+        {
+            InlineCollection siblings = run.SiblingInlines;
+            if (siblings == null) {
+                if (!string.Equals(run.Text, rebuilt, StringComparison.Ordinal)) run.Text = rebuilt;
+                return true;
+            }
+            var segments = new List<KeyValuePair<string, bool>>();
+            int cursor = 0;
+            foreach (FormulaCodec.FormulaCell cell in cells) {
+                if (cell.Open > cursor)
+                    segments.Add(new KeyValuePair<string, bool>(rebuilt.Substring(cursor, cell.Open - cursor), false));
+                segments.Add(new KeyValuePair<string, bool>(rebuilt.Substring(cell.Open, cell.End - cell.Open),
+                    IsErrorDisplay(cell.Display)));
+                cursor = cell.End;
+            }
+            if (cursor < rebuilt.Length)
+                segments.Add(new KeyValuePair<string, bool>(rebuilt.Substring(cursor), false));
+
+            bool srcWasError = Equals(run.Foreground, ErrorBrush);
+            var newRuns = new List<Run>();
+            foreach (KeyValuePair<string, bool> seg in segments) {
+                if (seg.Key.Length == 0) continue;
+                Run nr = CloneRunFormat(run, seg.Key, srcWasError);
+                if (seg.Value) nr.Foreground = ErrorBrush;
+                newRuns.Add(nr);
+            }
+            foreach (Run nr in newRuns) siblings.InsertBefore(run, nr);
+            siblings.Remove(run);
+            return true;
+        }
+
+        private static Run CloneRunFormat(Run src, string text, bool srcWasError)
+        {
+            var dst = new Run(text);
+            dst.FontFamily = src.FontFamily;
+            dst.FontSize = src.FontSize;
+            dst.FontStyle = src.FontStyle;
+            dst.FontWeight = src.FontWeight;
+            dst.FontStretch = src.FontStretch;
+            dst.BaselineAlignment = src.BaselineAlignment;
+            dst.TextDecorations = src.TextDecorations;
+            dst.Background = src.Background;
+            if (!srcWasError) dst.Foreground = src.Foreground;
+            return dst;
         }
 
         private static void VisitNode(string addr, Dictionary<string, List<string>> deps,

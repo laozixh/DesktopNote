@@ -628,13 +628,17 @@ namespace DesktopNote
         private void RTB_Main_PreviewMouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
             if (e.ChangedButton != MouseButton.Left) return;
-            if (!CurrentSetting.DoubleClickEdit) return;
             if (IsInlineFormulaOpen) {
                 e.Handled = true;
                 return;
             }
             TextPointer pos = RTB_Main.GetPositionFromPoint(e.GetPosition(RTB_Main), true);
             if (pos == null) return;
+            if (!CurrentSetting.DoubleClickEdit) {
+                e.Handled = true;
+                SelectSpaceDelimited(pos);
+                return;
+            }
             if (App.FormatWindow != null && App.FormatWindow.Opacity == 1) App.FormatWindow.FadeOut();
             Run run;
             int cellIndex;
@@ -656,7 +660,44 @@ namespace DesktopNote
             if (FormulaManager.TryGetNumberAtPosition(pos, out start, out end, out resultText)) {
                 e.Handled = true;
                 BeginInlineFormula(null, -1, new TextRange(start, end), resultText, resultText);
+                return;
             }
+            // not a number: select the whitespace-delimited chunk instead of a single word
+            e.Handled = true;
+            SelectSpaceDelimited(pos);
+        }
+
+        private static bool IsWhitespaceOnly(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return true;
+            for (int i = 0; i < text.Length; i++)
+                if (!char.IsWhiteSpace(text[i])) return false;
+            return true;
+        }
+
+        /// <summary>Select everything between two whitespace boundaries around the given pointer.</summary>
+        private void SelectSpaceDelimited(TextPointer pos)
+        {
+            if (pos == null) return;
+            TextPointer start = pos;
+            TextPointer end = pos;
+            int guard = 0;
+            while (guard++ < 10000) {
+                TextPointer prev = start.GetPositionAtOffset(-1, LogicalDirection.Backward);
+                if (prev == null || prev.CompareTo(start) >= 0) break;
+                string ch = new TextRange(prev, start).Text;
+                if (IsWhitespaceOnly(ch)) break;
+                start = prev;
+            }
+            guard = 0;
+            while (guard++ < 10000) {
+                TextPointer next = end.GetPositionAtOffset(1, LogicalDirection.Forward);
+                if (next == null || next.CompareTo(end) <= 0) break;
+                string ch = new TextRange(end, next).Text;
+                if (IsWhitespaceOnly(ch)) break;
+                end = next;
+            }
+            RTB_Main.Selection.Select(start, end);
         }
 
         private void RTB_Main_ToolTipOpening(object sender, ToolTipEventArgs e)
