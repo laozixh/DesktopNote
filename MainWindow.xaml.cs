@@ -361,9 +361,19 @@ namespace DesktopNote
             Run run;
             int cellIndex;
             string formula;
-            if (!FormulaManager.FindFormulaCellAtPosition(pos, out run, out cellIndex, out formula)) return;
-            e.Handled = true;
-            FormulaManager.OpenFormulaWindow(this, run, cellIndex);
+            if (FormulaManager.FindFormulaCellAtPosition(pos, out run, out cellIndex, out formula)) {
+                e.Handled = true;
+                FormulaManager.OpenFormulaWindow(this, run, cellIndex);
+                return;
+            }
+            TextPointer start;
+            TextPointer end;
+            string amount;
+            string resultText;
+            if (FormulaManager.TryGetUsdtValueAtPosition(pos, out start, out end, out amount, out resultText)) {
+                e.Handled = true;
+                FormulaManager.OpenLineFormulaWindow(this, start, end, amount, resultText);
+            }
         }
 
         private void RTB_Main_ToolTipOpening(object sender, ToolTipEventArgs e)

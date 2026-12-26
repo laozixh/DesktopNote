@@ -9,9 +9,10 @@
     <sys:String x:Key="default_note_text">Notes here.</sys:String>
     <sys:String x:Key="label_search_for">Search for</sys:String>
     <sys:String x:Key="label_formula">Formula</sys:String>
+    <sys:String x:Key="label_formula_template">Template</sys:String>
     <sys:String x:Key="label_formula_result">Result</sys:String>
     <sys:String x:Key="label_formula_vars">Rate variables</sys:String>
-    <sys:String x:Key="label_formula_hint">Type rates directly in the note, e.g. NGN=220, U=6 (separate several with commas or spaces). Lines like "121500 usdt 82" auto-update: the number after usdt becomes the amount before it divided by all note rates. Extra variables here are optional; note text wins.</sys:String>
+    <sys:String x:Key="label_formula_hint">Type rates directly in the note, e.g. NGN=220, U=6 (separate several with commas or spaces). Lines like "121500 usdt 82" auto-update: the number after usdt becomes the amount before it divided by all note rates. Double-click a result number to give it its own formula (e.g. 121500/220). Extra variables here are optional; note text wins.</sys:String>
     <sys:String x:Key="tooltip_formula">Formula / Rates (Ctrl + Shift + =)</sys:String>
     <sys:String x:Key="button_formula_apply">Apply &amp; Recalc</sys:String>
     <sys:String x:Key="button_formula_insert">Insert</sys:String>

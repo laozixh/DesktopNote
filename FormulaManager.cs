@@ -86,15 +86,123 @@ namespace DesktopNote
                     }
                 }
             }
+            CloseFormulaWindow();
+            var window = new Win_Formula(win, run, cellIndex);
+            App.FormulaWindow = window;
+            window.FadeIn();
+        }
+
+        private static void CloseFormulaWindow()
+        {
             if (App.FormulaWindow != null) {
                 Win_Formula old = App.FormulaWindow;
                 App.FormulaWindow = null;
                 old.CloseBehavior = RoundedWindow.CloseBehaviors.Close;
                 old.Close();
             }
-            var window = new Win_Formula(win, run, cellIndex);
+        }
+
+        /// <summary>
+        /// Open the formula editor for a single usdt-line value (start..end is the result number
+        /// in the note). The edited number becomes a formula cell using its own formula, so it
+        /// no longer shares the default "amount / all rates" rule.
+        /// </summary>
+        internal static void OpenLineFormulaWindow(MainWindow win, TextPointer start, TextPointer end, string amount, string resultText)
+        {
+            if (win == null || start == null || end == null) return;
+            CloseFormulaWindow();
+            var range = new TextRange(start, end);
+            var window = new Win_Formula(win, null, -1, range, amount, resultText);
             App.FormulaWindow = window;
             window.FadeIn();
+        }
+
+        /// <summary>
+        /// Find the result number of a "amount usdt result" line under a text pointer.
+        /// Only plain (non formula-cell) numbers are returned.
+        /// </summary>
+        internal static bool TryGetUsdtValueAtPosition(TextPointer pos, out TextPointer start, out TextPointer end, out string amount, out string resultText)
+        {
+            start = null;
+            end = null;
+            amount = null;
+            resultText = null;
+            if (pos == null) return false;
+            Paragraph p = pos.Paragraph;
+            if (p == null) return false;
+            string plain = new TextRange(p.ContentStart, p.ContentEnd).Text;
+            List<Run> runs = new List<Run>();
+            CollectInlines(p.Inlines, runs);
+            var sb = new StringBuilder();
+            foreach (Run r in runs) sb.Append(r.Text);
+            if (!string.Equals(sb.ToString(), plain, StringComparison.Ordinal)) return false;
+            int clickOffset;
+            try {
+                clickOffset = new TextRange(p.ContentStart, pos).Text.Length;
+            }
+            catch (ArgumentException) {
+                return false;
+            }
+            MatchCollection matches = UsdtAutoRegex.Matches(plain);
+            foreach (Match m in matches) {
+                Group g = m.Groups["result"];
+                if (clickOffset < g.Index || clickOffset > g.Index + g.Length) continue;
+                int runStart = 0;
+                foreach (Run run in runs) {
+                    string t = run.Text;
+                    int runEnd = runStart + t.Length;
+                    if (g.Index >= runStart && g.Index + g.Length <= runEnd) {
+                        TextPointer s = run.ContentStart.GetPositionAtOffset(g.Index - runStart);
+                        TextPointer e = run.ContentStart.GetPositionAtOffset(g.Index - runStart + g.Length);
+                        if (s == null || e == null) return false;
+                        start = s;
+                        end = e;
+                        amount = m.Groups["amount"].Value.Replace(",", "");
+                        resultText = g.Value;
+                        return true;
+                    }
+                    runStart = runEnd;
+                }
+                return false;
+            }
+            return false;
+        }
+
+        private static bool IsPlainNumberText(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            return Regex.IsMatch(text, @"^\d[\d,]*(?:\.\d+)?$", RegexOptions.CultureInvariant);
+        }
+
+        /// <summary>
+        /// Replace the result number of a usdt line with a formula cell carrying its own formula.
+        /// </summary>
+        internal static bool TryApplyLineFormula(TextRange target, string expectedText, string formula, IDictionary<string, double> variables, out string error)
+        {
+            error = null;
+            if (target == null) { error = "#REF!"; return false; }
+            string current;
+            try {
+                current = target.Text;
+            }
+            catch (Exception) {
+                error = "#REF!";
+                return false;
+            }
+            if (!IsPlainNumberText(current)) { error = "#REF!"; return false; }
+            double value;
+            if (!FormulaEngine.TryEvaluate(formula, variables, out value, out error)) return false;
+            string clean = formula.Trim();
+            string cellText = FormulaCodec.EncodeCell(clean, FormulaEngine.FormatNumber(value));
+            try {
+                target.Text = cellText;
+                target.ApplyPropertyValue(TextElement.ForegroundProperty, FormulaBrush);
+            }
+            catch (Exception) {
+                error = "#REF!";
+                return false;
+            }
+            return true;
         }
 
         /// <summary>

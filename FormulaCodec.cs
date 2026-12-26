@@ -189,6 +189,45 @@ namespace DesktopNote
             @"([\p{L}_][\p{L}\p{N}_]*)\s*[=＝]\s*([^\s、，,;=＝]+)",
             RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+        /// <summary>
+        /// Names of the rate variables defined in the note text, in the order they first appear.
+        /// </summary>
+        internal static List<string> GetTextVariableNames(string text)
+        {
+            var names = new List<string>();
+            if (string.IsNullOrEmpty(text)) return names;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            foreach (string raw in lines) {
+                string line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal)) continue;
+                MatchCollection matches = VariableDefRegex.Matches(line);
+                if (matches.Count == 0) continue;
+                int cursor = 0;
+                bool ok = true;
+                var parsed = new List<string>();
+                foreach (Match m in matches) {
+                    if (!IsOnlySeparators(line.Substring(cursor, m.Index - cursor))) { ok = false; break; }
+                    string name = m.Groups[1].Value;
+                    string val = m.Groups[2].Value;
+                    double d;
+                    if (!IsValidName(name) ||
+                        (!double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out d) &&
+                         !double.TryParse(val, NumberStyles.Float, CultureInfo.CurrentCulture, out d))) {
+                        ok = false;
+                        break;
+                    }
+                    parsed.Add(name);
+                    cursor = m.Index + m.Length;
+                }
+                if (!ok || !IsOnlySeparators(line.Substring(cursor))) continue;
+                foreach (string name in parsed) {
+                    if (seen.Add(name)) names.Add(name);
+                }
+            }
+            return names;
+        }
+
         private static bool IsOnlySeparators(string s)
         {
             for (int i = 0; i < s.Length; i++) {

@@ -12,16 +12,27 @@ namespace DesktopNote
         public readonly MainWindow MainWin;
         private readonly Run targetRun;
         private readonly int targetCellIndex;
+        private readonly TextRange lineTarget;
+        private readonly string lineAmount;
+        private readonly string lineExpectedText;
         private readonly DispatcherTimer varsTimer;
         private bool loading;
 
         public Win_Formula(MainWindow mainwin, Run run, int cellIndex)
+            : this(mainwin, run, cellIndex, null, null, null)
+        {
+        }
+
+        public Win_Formula(MainWindow mainwin, Run run, int cellIndex, TextRange lineTarget, string lineAmount, string lineExpectedText)
         {
             InitializeComponent();
             Owner = mainwin;
             MainWin = mainwin;
             targetRun = run;
             targetCellIndex = cellIndex;
+            this.lineTarget = lineTarget;
+            this.lineAmount = lineAmount;
+            this.lineExpectedText = lineExpectedText;
             App.FormulaWindow = this;
 
             loading = true;
@@ -31,13 +42,64 @@ namespace DesktopNote
                 if (cellIndex >= 0 && cellIndex < cells.Count)
                     TB_Formula.Text = cells[cellIndex].Formula;
             }
+            if (lineTarget != null) {
+                BuildTemplates();
+                if (CB_Template.Items.Count > 0) {
+                    CB_Template.SelectedIndex = 0;
+                    string first = CB_Template.Items[0] as string;
+                    if (first != null) TB_Formula.Text = first;
+                }
+            }
+            else {
+                LBL_Template.Visibility = Visibility.Collapsed;
+                CC_Template.Visibility = Visibility.Collapsed;
+            }
             loading = false;
 
-            Btn_Insert.Content = run != null ? Str("button_formula_update") : Str("button_formula_insert");
+            Btn_Insert.Content = (run != null || lineTarget != null) ? Str("button_formula_update") : Str("button_formula_insert");
 
             varsTimer = new DispatcherTimer();
             varsTimer.Interval = TimeSpan.FromMilliseconds(800);
             varsTimer.Tick += VarsTimer_Tick;
+        }
+
+        private void BuildTemplates()
+        {
+            var vars = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string n in FormulaCodec.GetTextVariableNames(FormulaManager.GetNoteText(MainWin)))
+                if (seen.Add(n)) vars.Add(n);
+            Dictionary<string, double> extra;
+            string bad;
+            if (FormulaCodec.TryParseVariables(TB_Variables.Text, out extra, out bad)) {
+                foreach (string n in extra.Keys)
+                    if (seen.Add(n)) vars.Add(n);
+            }
+            string amount = (lineAmount ?? "").Trim();
+            if (amount.Length == 0) amount = "0";
+            int count = vars.Count;
+            if (count <= 4) {
+                for (int mask = (1 << count) - 1; mask >= 0; mask--) {
+                    var parts = new List<string> { amount };
+                    for (int i = 0; i < count; i++)
+                        if ((mask & (1 << i)) != 0) parts.Add(vars[i]);
+                    CB_Template.Items.Add(string.Join("/", parts));
+                }
+            }
+            else {
+                var all = new List<string> { amount };
+                all.AddRange(vars);
+                CB_Template.Items.Add(string.Join("/", all));
+                foreach (string v in vars) CB_Template.Items.Add(amount + "/" + v);
+                CB_Template.Items.Add(amount);
+            }
+        }
+
+        private void CB_Template_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (loading) return;
+            string f = CB_Template.SelectedItem as string;
+            if (f != null) TB_Formula.Text = f;
         }
 
         private static string Str(string key)
@@ -69,6 +131,14 @@ namespace DesktopNote
         {
             if (loading) return;
             UpdatePreview();
+            if (CB_Template != null && CB_Template.SelectedItem != null) {
+                string sel = CB_Template.SelectedItem as string;
+                if (sel != null && sel != TB_Formula.Text) {
+                    loading = true;
+                    CB_Template.SelectedIndex = -1;
+                    loading = false;
+                }
+            }
         }
 
         private void TB_Variables_TextChanged(object sender, TextChangedEventArgs e)
@@ -117,7 +187,7 @@ namespace DesktopNote
             }
         }
 
-        private bool ApplyVariables(bool showResult)
+        private bool ApplyVariables(bool showResult, bool recalc = true)
         {
             Dictionary<string, double> vars;
             string badLine;
@@ -128,7 +198,7 @@ namespace DesktopNote
             string normalized = TB_Variables.Text.Replace("\r\n", "\n").Replace('\r', '\n');
             if (MainWin.CurrentSetting.FormulaVariables != normalized)
                 MainWin.CurrentSetting.FormulaVariables = normalized;
-            FormulaManager.Recalculate(MainWin);
+            if (recalc) FormulaManager.Recalculate(MainWin);
             MainWin.TriggerAutoSave();
             UpdatePreview();
             if (showResult) SetStatus(Str("status_formula_recalculated"));
@@ -145,6 +215,20 @@ namespace DesktopNote
             string formula = TB_Formula.Text.Trim();
             if (formula.Length == 0) {
                 SetStatus(Str("status_formula_empty"));
+                return;
+            }
+            if (lineTarget != null) {
+                if (!ApplyVariables(false, false)) return;
+                Dictionary<string, double> lineVars = FormulaManager.GetVariables(MainWin);
+                string lineError;
+                if (!FormulaManager.TryApplyLineFormula(lineTarget, lineExpectedText, formula, lineVars, out lineError)) {
+                    SetStatus(string.Format(Str("status_formula_error"), lineError));
+                    return;
+                }
+                FormulaManager.Recalculate(MainWin);
+                MainWin.TriggerAutoSave();
+                Close();
+                MainWin.RTB_Main.Focus();
                 return;
             }
             if (!ApplyVariables(false)) return;
