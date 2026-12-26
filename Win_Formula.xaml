@@ -17,6 +17,8 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <Grid.Resources>
             <Style TargetType="{x:Type Button}" BasedOn="{StaticResource ContentControlBaseStyle}">
@@ -35,31 +37,38 @@
             </Style>
         </Grid.Resources>
 
-        <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6 5 0 5" Text="{StaticResource label_formula}"/>
-        <ContentControl Grid.Column="1" Margin="8 5 2 5">
+        <TextBlock x:Name="TB_CellInfo" Grid.ColumnSpan="2" HorizontalAlignment="Right" Margin="8 5 6 0" FontSize="9" Foreground="Gray"/>
+
+        <TextBlock Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6 5 0 5" Text="{StaticResource label_formula}"/>
+        <ContentControl Grid.Row="1" Grid.Column="1" Margin="8 5 2 5">
             <TextBox x:Name="TB_Formula" Height="24" BorderThickness="0" VerticalContentAlignment="Center" TextChanged="TB_Formula_TextChanged"/>
         </ContentControl>
 
-        <TextBlock x:Name="LBL_Template" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6 5 0 5" Text="{StaticResource label_formula_template}"/>
-        <ContentControl x:Name="CC_Template" Grid.Row="1" Grid.Column="1" Margin="8 5 2 5">
+        <TextBlock x:Name="LBL_Template" Grid.Row="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6 5 0 5" Text="{StaticResource label_formula_template}"/>
+        <ContentControl x:Name="CC_Template" Grid.Row="2" Grid.Column="1" Margin="8 5 2 5">
             <ComboBox x:Name="CB_Template" Height="24" BorderThickness="0" VerticalContentAlignment="Center" SelectionChanged="CB_Template_SelectionChanged"/>
         </ContentControl>
 
-        <TextBlock Grid.Row="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6 8 0 5" Text="{StaticResource label_formula_result}"/>
-        <Border Grid.Row="2" Grid.Column="1" Margin="8 5 2 5" MinHeight="22" BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1">
+        <TextBlock Grid.Row="3" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6 5 0 5" Text="{StaticResource label_formula_refs}"/>
+        <ContentControl Grid.Row="3" Grid.Column="1" Margin="8 5 2 5">
+            <ComboBox x:Name="CB_Refs" Height="24" BorderThickness="0" VerticalContentAlignment="Center" SelectionChanged="CB_Refs_SelectionChanged"/>
+        </ContentControl>
+
+        <TextBlock Grid.Row="4" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6 8 0 5" Text="{StaticResource label_formula_result}"/>
+        <Border Grid.Row="4" Grid.Column="1" Margin="8 5 2 5" MinHeight="22" BorderBrush="#FFD0D0D0" BorderThickness="0,0,0,1">
             <TextBlock x:Name="TB_Result" TextWrapping="Wrap" VerticalAlignment="Center" Padding="2"/>
         </Border>
 
-        <TextBlock Grid.Row="3" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6 8 0 5" Text="{StaticResource label_formula_vars}"/>
-        <ContentControl Grid.Row="3" Grid.Column="1" Margin="8 5 2 5">
+        <TextBlock Grid.Row="5" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6 8 0 5" Text="{StaticResource label_formula_vars}"/>
+        <ContentControl Grid.Row="5" Grid.Column="1" Margin="8 5 2 5">
             <TextBox x:Name="TB_Variables" Height="90" BorderThickness="0" Padding="2" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" TextChanged="TB_Variables_TextChanged"/>
         </ContentControl>
 
-        <TextBlock Grid.Row="4" Grid.Column="1" Margin="10 0 2 5" Text="{StaticResource label_formula_hint}" TextWrapping="Wrap" Foreground="Gray" FontSize="9"/>
+        <TextBlock Grid.Row="6" Grid.Column="1" Margin="10 0 2 5" Text="{StaticResource label_formula_hint}" TextWrapping="Wrap" Foreground="Gray" FontSize="9"/>
 
-        <TextBlock Grid.Row="5" Grid.ColumnSpan="2" x:Name="TB_Status" Margin="8 2 4 2" TextWrapping="Wrap" Foreground="Gray"/>
+        <TextBlock Grid.Row="7" Grid.ColumnSpan="2" x:Name="TB_Status" Margin="8 2 4 2" TextWrapping="Wrap" Foreground="Gray"/>
 
-        <UniformGrid Grid.Row="6" Grid.ColumnSpan="2" HorizontalAlignment="Right" Rows="1" Margin="0 5 0 0">
+        <UniformGrid Grid.Row="8" Grid.ColumnSpan="2" HorizontalAlignment="Right" Rows="1" Margin="0 5 0 0">
             <Button x:Name="Btn_ApplyVars" Content="{StaticResource button_formula_apply}" Click="Btn_ApplyVars_Click"/>
             <Button x:Name="Btn_Insert" Content="{StaticResource button_formula_insert}" IsDefault="True" Click="Btn_Insert_Click"/>
             <Button x:Name="Btn_Close" Content="{StaticResource button_formula_close}" IsCancel="True" Click="Btn_Close_Click"/>

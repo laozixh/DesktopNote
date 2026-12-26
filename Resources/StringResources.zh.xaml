@@ -10,9 +10,11 @@
     <sys:String x:Key="label_search_for">查找内容</sys:String>
     <sys:String x:Key="label_formula">公式</sys:String>
     <sys:String x:Key="label_formula_template">公式模板</sys:String>
+    <sys:String x:Key="label_formula_cell">单元格</sys:String>
+    <sys:String x:Key="label_formula_refs">引用数值</sys:String>
     <sys:String x:Key="label_formula_result">结果</sys:String>
     <sys:String x:Key="label_formula_vars">汇率变量</sys:String>
-    <sys:String x:Key="label_formula_hint">直接在便签正文写汇率，例如：奶=220 、 U=6（可用、或空格分隔多个）。正文中“121500 usdt 82”这样的行会自动按 usdt 前的金额÷全部正文汇率 重算 usdt 后的数值，改汇率立即生效。双击某个结果数字（或选中任意数字按 Ctrl+Shift+=）可单独为它设置公式（如 121500/220），之后按该公式重算。此处为额外汇率变量，正文同名优先。</sys:String>
+    <sys:String x:Key="label_formula_hint">直接在便签正文写汇率，例如：奶=220 、 U=6（可用、或空格分隔多个）。正文中“121500 usdt 82”这样的行会自动按 usdt 前的金额÷全部正文汇率 重算 usdt 后的数值，改汇率立即生效。正文里每个数字都像 Excel 单元格一样有地址（段落行号 + 行内数字序号，如 A1、B2），双击任意数字（或选中数字按 Ctrl+Shift+=）可单独为它设置公式，如 =B2/奶 或 =B2*C1+0.5；“引用数值”下拉可直接插入其他数字地址。被引用的数字或汇率变化时，所有相关公式自动重算。此处为额外汇率变量，正文同名优先。</sys:String>
     <sys:String x:Key="tooltip_formula">公式/汇率 (Ctrl + Shift + =)</sys:String>
     <sys:String x:Key="button_formula_apply">应用并重算</sys:String>
     <sys:String x:Key="button_formula_insert">插入</sys:String>

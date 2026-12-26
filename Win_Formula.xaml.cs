@@ -15,6 +15,7 @@ namespace DesktopNote
         private readonly TextRange lineTarget;
         private readonly string lineAmount;
         private readonly string lineExpectedText;
+        private readonly string targetAddress;
         private readonly DispatcherTimer varsTimer;
         private bool loading;
 
@@ -34,6 +35,11 @@ namespace DesktopNote
             this.lineAmount = lineAmount;
             this.lineExpectedText = lineExpectedText;
             App.FormulaWindow = this;
+            if (run != null && cellIndex >= 0 && mainwin != null)
+                targetAddress = FormulaManager.GetCellAddress(mainwin, run, cellIndex);
+            else if (lineTarget != null && mainwin != null)
+                targetAddress = FormulaManager.GetCellAddressAtPosition(mainwin, lineTarget.Start);
+            TB_CellInfo.Text = targetAddress == null ? "" : Str("label_formula_cell") + " " + targetAddress;
 
             loading = true;
             TB_Variables.Text = mainwin.CurrentSetting.FormulaVariables;
@@ -54,6 +60,7 @@ namespace DesktopNote
                 LBL_Template.Visibility = Visibility.Collapsed;
                 CC_Template.Visibility = Visibility.Collapsed;
             }
+            BuildReferenceItems();
             loading = false;
 
             Btn_Insert.Content = (run != null || lineTarget != null) ? Str("button_formula_update") : Str("button_formula_insert");
@@ -100,6 +107,50 @@ namespace DesktopNote
             if (loading) return;
             string f = CB_Template.SelectedItem as string;
             if (f != null) TB_Formula.Text = f;
+        }
+
+        private void BuildReferenceItems()
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, double> vars;
+            string bad;
+            if (FormulaCodec.TryParseVariables(TB_Variables.Text, out vars, out bad)) {
+                foreach (KeyValuePair<string, double> kv in vars) {
+                    if (!seen.Add(kv.Key)) continue;
+                    CB_Refs.Items.Add(kv.Key + " = " + FormulaEngine.FormatNumber(kv.Value));
+                }
+            }
+            string noteText = FormulaManager.GetNoteText(MainWin);
+            Dictionary<string, double> noteVars = FormulaCodec.ParseTextVariables(noteText);
+            foreach (string name in FormulaCodec.GetTextVariableNames(noteText)) {
+                if (!seen.Add(name)) continue;
+                double d;
+                if (noteVars.TryGetValue(name, out d))
+                    CB_Refs.Items.Add(name + " = " + FormulaEngine.FormatNumber(d));
+            }
+            foreach (FormulaManager.CellToken token in FormulaManager.GetCellTokens(MainWin)) {
+                if (targetAddress != null && string.Equals(token.Address, targetAddress, StringComparison.OrdinalIgnoreCase)) continue;
+                string valueText = token.HasValue ? FormulaEngine.FormatNumber(token.Value) : token.Text;
+                CB_Refs.Items.Add(token.Address + " = " + valueText);
+            }
+        }
+
+        private void CB_Refs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (loading) return;
+            string item = CB_Refs.SelectedItem as string;
+            if (item == null) return;
+            int sp = item.IndexOf(' ');
+            string id = sp > 0 ? item.Substring(0, sp) : item;
+            int start = TB_Formula.SelectionStart;
+            int len = TB_Formula.SelectionLength;
+            TB_Formula.Text = TB_Formula.Text.Remove(start, len).Insert(start, id);
+            TB_Formula.CaretIndex = start + id.Length;
+            TB_Formula.SelectionLength = 0;
+            TB_Formula.Focus();
+            loading = true;
+            CB_Refs.SelectedIndex = -1;
+            loading = false;
         }
 
         private static string Str(string key)
@@ -173,6 +224,14 @@ namespace DesktopNote
             }
             Dictionary<string, double> noteVars = FormulaCodec.ParseTextVariables(FormulaManager.GetNoteText(MainWin));
             foreach (KeyValuePair<string, double> kv in noteVars) vars[kv.Key] = kv.Value;
+            Dictionary<string, double> cellVars = FormulaManager.GetCellVariables(MainWin);
+            foreach (KeyValuePair<string, double> kv in cellVars) vars[kv.Key] = kv.Value;
+            if (targetAddress != null && FormulaManager.FormulaReferencesAddress(formula, targetAddress)) {
+                TB_Result.Text = "#CIRC!";
+                TB_Result.Foreground = FormulaManager.ErrorBrush;
+                SetStatus(string.Format(Str("status_formula_error"), "#CIRC!"));
+                return;
+            }
             double value;
             string error;
             if (FormulaEngine.TryEvaluate(formula, vars, out value, out error)) {
@@ -217,6 +276,10 @@ namespace DesktopNote
                 SetStatus(Str("status_formula_empty"));
                 return;
             }
+            if (targetAddress != null && FormulaManager.FormulaReferencesAddress(formula, targetAddress)) {
+                SetStatus(string.Format(Str("status_formula_error"), "#CIRC!"));
+                return;
+            }
             if (lineTarget != null) {
                 if (!ApplyVariables(false, false)) return;
                 Dictionary<string, double> lineVars = FormulaManager.GetVariables(MainWin);
@@ -241,6 +304,7 @@ namespace DesktopNote
                 SetStatus(string.Format(Str("status_formula_error"), error));
                 return;
             }
+            FormulaManager.Recalculate(MainWin);
             MainWin.TriggerAutoSave();
             Close();
             MainWin.RTB_Main.Focus();

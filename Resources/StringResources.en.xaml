@@ -10,9 +10,11 @@
     <sys:String x:Key="label_search_for">Search for</sys:String>
     <sys:String x:Key="label_formula">Formula</sys:String>
     <sys:String x:Key="label_formula_template">Template</sys:String>
+    <sys:String x:Key="label_formula_cell">Cell</sys:String>
+    <sys:String x:Key="label_formula_refs">Insert value</sys:String>
     <sys:String x:Key="label_formula_result">Result</sys:String>
     <sys:String x:Key="label_formula_vars">Rate variables</sys:String>
-    <sys:String x:Key="label_formula_hint">Type rates directly in the note, e.g. NGN=220, U=6 (separate several with commas or spaces). Lines like "121500 usdt 82" auto-update: the number after usdt becomes the amount before it divided by all note rates. Double-click a result number (or select any number and press Ctrl+Shift+=) to give it its own formula (e.g. 121500/220). Extra variables here are optional; note text wins.</sys:String>
+    <sys:String x:Key="label_formula_hint">Type rates directly in the note, e.g. NGN=220, U=6 (separate several with commas or spaces). Lines like "121500 usdt 82" auto-update: the number after usdt becomes the amount before it divided by all note rates. Every number in the note has an Excel-like cell address (paragraph row + number order in the paragraph, e.g. A1, B2). Double-click any number (or select it and press Ctrl+Shift+=) to give it its own formula, e.g. =B2/NGN or =B2*C1+0.5; the "Insert value" dropdown inserts addresses of other numbers. Changing a referenced number or rate recalculates every dependent formula. Extra variables here are optional; note text wins.</sys:String>
     <sys:String x:Key="tooltip_formula">Formula / Rates (Ctrl + Shift + =)</sys:String>
     <sys:String x:Key="button_formula_apply">Apply &amp; Recalc</sys:String>
     <sys:String x:Key="button_formula_insert">Insert</sys:String>

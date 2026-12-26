@@ -12,7 +12,9 @@ namespace DesktopNote
 {
     /// <summary>
     /// Finds formula cells in a note, inserts/updates formulas and recalculates every formula
-    /// of a single note from that note's own rate variables.
+    /// of a single note from that note's own rate variables and from other values in the note.
+    /// Every numeric token in a paragraph is addressable like a spreadsheet cell:
+    /// paragraph number is the row, numeric order inside the paragraph is the column (A, B, C...).
     /// </summary>
     internal static class FormulaManager
     {
@@ -42,10 +44,67 @@ namespace DesktopNote
             return Str("formula_tooltip_prefix") + formula;
         }
 
-        internal static Dictionary<string, double> GetVariables(MainWindow win)
+        /// <summary>A number (plain text or formula cell) addressable as a spreadsheet cell.</summary>
+        internal sealed class CellToken
+        {
+            internal int Row;
+            internal int Column;
+            internal string Address;
+            internal int VisibleStart;    // offset in paragraph visible text
+            internal int VisibleEnd;
+            internal int RunVisibleStart; // offset in Run visible text
+            internal int RunVisibleEnd;
+            internal string Text;
+            internal Run Run;
+            internal int CellIndex = -1;  // >= 0 when this token is a formula cell
+            internal double Value;
+            internal bool HasValue;
+        }
+
+        private sealed class RunCellInfo
+        {
+            internal Run Run;
+            internal int CellIndex;
+            internal FormulaCodec.FormulaCell Cell;
+            internal CellToken Token;
+        }
+
+        private sealed class TextEdit
+        {
+            internal Run Run;
+            internal int ActualStart;
+            internal int ActualEnd;
+            internal string NewText;
+        }
+
+        internal static Dictionary<string, double> GetRateVariables(MainWindow win)
         {
             string settingVars = (win != null && win.CurrentSetting != null) ? win.CurrentSetting.FormulaVariables : null;
             return CombineVariables(GetNoteText(win), settingVars);
+        }
+
+        /// <summary>Rate variables plus every numeric value in the note as spreadsheet cell addresses.</summary>
+        internal static Dictionary<string, double> GetVariables(MainWindow win)
+        {
+            Dictionary<string, double> vars = GetRateVariables(win);
+            Dictionary<string, double> cells = GetCellVariables(win);
+            foreach (KeyValuePair<string, double> kv in cells) vars[kv.Key] = kv.Value;
+            return vars;
+        }
+
+        /// <summary>Variables used by the formula editor preview: editor rates + note rates + note cells.</summary>
+        internal static Dictionary<string, double> GetEditorVariables(MainWindow win, string editorVariables)
+        {
+            var vars = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, double> fromEditor;
+            string bad;
+            if (FormulaCodec.TryParseVariables(editorVariables, out fromEditor, out bad)) {
+                foreach (KeyValuePair<string, double> kv in fromEditor) vars[kv.Key] = kv.Value;
+            }
+            foreach (KeyValuePair<string, double> kv in FormulaCodec.ParseTextVariables(GetNoteText(win)))
+                vars[kv.Key] = kv.Value;
+            foreach (KeyValuePair<string, double> kv in GetCellVariables(win)) vars[kv.Key] = kv.Value;
+            return vars;
         }
 
         /// <summary>
@@ -71,6 +130,261 @@ namespace DesktopNote
             var range = new TextRange(win.RTB_Main.Document.ContentStart, win.RTB_Main.Document.ContentEnd);
             return range.Text;
         }
+
+        #region Cell model
+
+        /// <summary>
+        /// Walk a paragraph and assign Excel-style addresses to every number.
+        /// A formula cell counts as one number even when it currently displays an error.
+        /// </summary>
+        private static string BuildParagraphModel(Paragraph p, int row, List<CellToken> tokens, List<RunCellInfo> runCells)
+        {
+            var runs = new List<Run>();
+            CollectInlines(p.Inlines, runs);
+            var sb = new StringBuilder();
+            var paraTokens = new List<CellToken>();
+            foreach (Run run in runs) {
+                string raw = run.Text ?? "";
+                List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(raw);
+                int rawCursor = 0;
+                int visCursor = 0;
+                for (int ci = 0; ci < cells.Count; ci++) {
+                    FormulaCodec.FormulaCell cell = cells[ci];
+                    string seg = raw.Substring(rawCursor, cell.Open - rawCursor);
+                    AddPlainTokens(seg, row, run, paraTokens, sb.Length, visCursor);
+                    sb.Append(seg);
+                    visCursor += seg.Length;
+
+                    var tok = new CellToken();
+                    tok.Row = row;
+                    tok.Run = run;
+                    tok.CellIndex = ci;
+                    tok.Text = cell.Display;
+                    tok.VisibleStart = sb.Length;
+                    tok.VisibleEnd = sb.Length + cell.Display.Length;
+                    tok.RunVisibleStart = visCursor;
+                    tok.RunVisibleEnd = visCursor + cell.Display.Length;
+                    double value;
+                    if (FormulaCodec.TryParseNumber(cell.Display, out value)) {
+                        tok.Value = value;
+                        tok.HasValue = true;
+                    }
+                    sb.Append(cell.Display);
+                    visCursor += cell.Display.Length;
+                    paraTokens.Add(tok);
+
+                    var rc = new RunCellInfo();
+                    rc.Run = run;
+                    rc.CellIndex = ci;
+                    rc.Cell = cell;
+                    rc.Token = tok;
+                    runCells.Add(rc);
+
+                    rawCursor = cell.End;
+                }
+                string tail = raw.Substring(rawCursor);
+                AddPlainTokens(tail, row, run, paraTokens, sb.Length, visCursor);
+                sb.Append(tail);
+            }
+            int col = 1;
+            foreach (CellToken t in paraTokens) {
+                t.Column = col++;
+                t.Address = FormulaCodec.MakeAddress(t.Row, t.Column);
+                tokens.Add(t);
+            }
+            return sb.ToString();
+        }
+
+        private static void AddPlainTokens(string seg, int row, Run run, List<CellToken> outTokens, int paraVisBase, int runVisBase)
+        {
+            if (string.IsNullOrEmpty(seg)) return;
+            foreach (Match m in FormulaCodec.NumberRegex.Matches(seg)) {
+                var t = new CellToken();
+                t.Row = row;
+                t.Run = run;
+                t.CellIndex = -1;
+                t.Text = m.Value;
+                t.VisibleStart = paraVisBase + m.Index;
+                t.VisibleEnd = paraVisBase + m.Index + m.Length;
+                t.RunVisibleStart = runVisBase + m.Index;
+                t.RunVisibleEnd = runVisBase + m.Index + m.Length;
+                double v;
+                if (FormulaCodec.TryParseNumber(m.Value, out v)) {
+                    t.Value = v;
+                    t.HasValue = true;
+                }
+                outTokens.Add(t);
+            }
+        }
+
+        private static void BuildDocumentModel(FlowDocument doc, out List<CellToken> tokens,
+            out Dictionary<string, CellToken> byAddress, out List<RunCellInfo> runCells)
+        {
+            tokens = new List<CellToken>();
+            runCells = new List<RunCellInfo>();
+            List<Paragraph> paragraphs = CollectParagraphs(doc);
+            for (int i = 0; i < paragraphs.Count; i++)
+                BuildParagraphModel(paragraphs[i], i + 1, tokens, runCells);
+            byAddress = new Dictionary<string, CellToken>(StringComparer.OrdinalIgnoreCase);
+            foreach (CellToken t in tokens)
+                if (t.Address != null) byAddress[t.Address] = t;
+        }
+
+        internal static Dictionary<string, double> GetCellVariables(MainWindow win)
+        {
+            var vars = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            if (win == null || win.RTB_Main == null || win.RTB_Main.Document == null) return vars;
+            List<CellToken> tokens;
+            Dictionary<string, CellToken> byAddress;
+            List<RunCellInfo> runCells;
+            BuildDocumentModel(win.RTB_Main.Document, out tokens, out byAddress, out runCells);
+            foreach (CellToken t in tokens)
+                if (t.HasValue) vars[t.Address] = t.Value;
+            return vars;
+        }
+
+        internal static List<CellToken> GetCellTokens(MainWindow win)
+        {
+            var list = new List<CellToken>();
+            if (win == null || win.RTB_Main == null || win.RTB_Main.Document == null) return list;
+            List<CellToken> tokens;
+            Dictionary<string, CellToken> byAddress;
+            List<RunCellInfo> runCells;
+            BuildDocumentModel(win.RTB_Main.Document, out tokens, out byAddress, out runCells);
+            return tokens;
+        }
+
+        internal static string GetCellAddress(MainWindow win, Run run, int cellIndex)
+        {
+            if (win == null || run == null || win.RTB_Main == null || win.RTB_Main.Document == null) return null;
+            List<CellToken> tokens;
+            Dictionary<string, CellToken> byAddress;
+            List<RunCellInfo> runCells;
+            BuildDocumentModel(win.RTB_Main.Document, out tokens, out byAddress, out runCells);
+            foreach (CellToken t in tokens)
+                if (t.Run == run && t.CellIndex == cellIndex) return t.Address;
+            return null;
+        }
+
+        internal static string GetCellAddressAtPosition(MainWindow win, TextPointer pos)
+        {
+            if (win == null || pos == null || win.RTB_Main == null || win.RTB_Main.Document == null) return null;
+            Paragraph p = pos.Paragraph;
+            if (p == null) return null;
+            List<Paragraph> paragraphs = CollectParagraphs(win.RTB_Main.Document);
+            int row = -1;
+            for (int i = 0; i < paragraphs.Count; i++) {
+                if (paragraphs[i] == p) { row = i + 1; break; }
+            }
+            if (row < 0) return null;
+            int offset;
+            try {
+                offset = FormulaCodec.StripHidden(new TextRange(p.ContentStart, pos).Text).Length;
+            }
+            catch (ArgumentException) { return null; }
+            var tokens = new List<CellToken>();
+            var runCells = new List<RunCellInfo>();
+            BuildParagraphModel(p, row, tokens, runCells);
+            foreach (CellToken t in tokens)
+                if (offset >= t.VisibleStart && offset <= t.VisibleEnd) return t.Address;
+            return null;
+        }
+
+        /// <summary>Find a plain (non formula-cell) number under a text pointer.</summary>
+        internal static bool TryGetNumberAtPosition(TextPointer pos, out TextPointer start, out TextPointer end, out string numberText)
+        {
+            start = null;
+            end = null;
+            numberText = null;
+            if (pos == null) return false;
+            Paragraph p = pos.Paragraph;
+            if (p == null) return false;
+            int offset;
+            try {
+                offset = FormulaCodec.StripHidden(new TextRange(p.ContentStart, pos).Text).Length;
+            }
+            catch (ArgumentException) { return false; }
+            var tokens = new List<CellToken>();
+            var runCells = new List<RunCellInfo>();
+            BuildParagraphModel(p, 1, tokens, runCells);
+            foreach (CellToken t in tokens) {
+                if (t.CellIndex >= 0) continue;
+                if (offset < t.VisibleStart || offset > t.VisibleEnd) continue;
+                if (t.Run == null) return false;
+                int actualStart, actualEnd;
+                if (!MapVisibleRangeToActual(t.Run.Text, t.RunVisibleStart, t.RunVisibleEnd, out actualStart, out actualEnd)) return false;
+                TextPointer s = t.Run.ContentStart.GetPositionAtOffset(actualStart);
+                TextPointer e = t.Run.ContentStart.GetPositionAtOffset(actualEnd);
+                if (s == null || e == null) return false;
+                start = s;
+                end = e;
+                numberText = t.Text;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Map a visible range inside one Run back to indexes in the raw Run text.</summary>
+        private static bool MapVisibleRangeToActual(string raw, int visStart, int visEnd, out int actualStart, out int actualEnd)
+        {
+            actualStart = -1;
+            actualEnd = -1;
+            if (raw == null || visStart < 0 || visEnd < visStart) return false;
+            List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(raw);
+            int rawCursor = 0;
+            int visCursor = 0;
+            for (int i = 0; i <= cells.Count; i++) {
+                int segEnd = (i < cells.Count) ? cells[i].Open : raw.Length;
+                int plainLen = segEnd - rawCursor;
+                int pvStart = visCursor;
+                int pvEnd = visCursor + plainLen;
+                if (visStart >= pvStart && visEnd <= pvEnd) {
+                    actualStart = rawCursor + (visStart - pvStart);
+                    actualEnd = rawCursor + (visEnd - pvStart);
+                    return true;
+                }
+                visCursor = pvEnd;
+                rawCursor = segEnd;
+                if (i < cells.Count) {
+                    FormulaCodec.FormulaCell cell = cells[i];
+                    int cvStart = visCursor;
+                    int cvEnd = visCursor + cell.Display.Length;
+                    if (visStart >= cvStart && visEnd <= cvEnd) return false; // inside formula cell encoding
+                    visCursor = cvEnd;
+                    rawCursor = cell.End;
+                }
+            }
+            return false;
+        }
+
+        private static CellToken FindTokenForRange(List<CellToken> tokens, int row, int visStart, int visEnd)
+        {
+            foreach (CellToken t in tokens) {
+                if (t.Row != row) continue;
+                if (t.VisibleStart == visStart && t.VisibleEnd == visEnd) return t;
+            }
+            foreach (CellToken t in tokens) {
+                if (t.Row != row) continue;
+                if (t.VisibleStart <= visStart && t.VisibleEnd >= visEnd) return t;
+            }
+            return null;
+        }
+
+        private static readonly Regex AddressRefRegex = new Regex(
+            @"(?<![A-Za-z0-9_])[A-Za-z]{1,3}\d+(?![A-Za-z0-9_])",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        internal static bool FormulaReferencesAddress(string formula, string address)
+        {
+            if (string.IsNullOrEmpty(formula) || string.IsNullOrEmpty(address)) return false;
+            foreach (Match m in AddressRefRegex.Matches(formula))
+                if (string.Equals(m.Value, address, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        #endregion
+
+        #region Formula editor entry points
 
         internal static void OpenFormulaWindow(MainWindow win, Run run, int cellIndex)
         {
@@ -103,9 +417,9 @@ namespace DesktopNote
         }
 
         /// <summary>
-        /// Open the formula editor for a single usdt-line value (start..end is the result number
-        /// in the note). The edited number becomes a formula cell using its own formula, so it
-        /// no longer shares the default "amount / all rates" rule.
+        /// Open the formula editor for a single number (start..end is the number in the note).
+        /// The edited number becomes a formula cell using its own formula, so it no longer
+        /// shares the default "amount / all rates" rule.
         /// </summary>
         internal static void OpenLineFormulaWindow(MainWindow win, TextPointer start, TextPointer end, string amount, string resultText)
         {
@@ -130,15 +444,12 @@ namespace DesktopNote
             if (pos == null) return false;
             Paragraph p = pos.Paragraph;
             if (p == null) return false;
-            string plain = new TextRange(p.ContentStart, p.ContentEnd).Text;
+            string plain = FormulaCodec.StripHidden(new TextRange(p.ContentStart, p.ContentEnd).Text);
             List<Run> runs = new List<Run>();
             CollectInlines(p.Inlines, runs);
-            var sb = new StringBuilder();
-            foreach (Run r in runs) sb.Append(r.Text);
-            if (!string.Equals(sb.ToString(), plain, StringComparison.Ordinal)) return false;
             int clickOffset;
             try {
-                clickOffset = new TextRange(p.ContentStart, pos).Text.Length;
+                clickOffset = FormulaCodec.StripHidden(new TextRange(p.ContentStart, pos).Text).Length;
             }
             catch (ArgumentException) {
                 return false;
@@ -149,11 +460,14 @@ namespace DesktopNote
                 if (clickOffset < g.Index || clickOffset > g.Index + g.Length) continue;
                 int runStart = 0;
                 foreach (Run run in runs) {
-                    string t = run.Text;
-                    int runEnd = runStart + t.Length;
+                    string visible = FormulaCodec.StripHidden(run.Text);
+                    int runEnd = runStart + visible.Length;
                     if (g.Index >= runStart && g.Index + g.Length <= runEnd) {
-                        TextPointer s = run.ContentStart.GetPositionAtOffset(g.Index - runStart);
-                        TextPointer e = run.ContentStart.GetPositionAtOffset(g.Index - runStart + g.Length);
+                        int actualStart, actualEnd;
+                        if (!MapVisibleRangeToActual(run.Text, g.Index - runStart, g.Index - runStart + g.Length, out actualStart, out actualEnd))
+                            return false;
+                        TextPointer s = run.ContentStart.GetPositionAtOffset(actualStart);
+                        TextPointer e = run.ContentStart.GetPositionAtOffset(actualEnd);
                         if (s == null || e == null) return false;
                         start = s;
                         end = e;
@@ -175,7 +489,7 @@ namespace DesktopNote
         }
 
         /// <summary>
-        /// Replace the result number of a usdt line with a formula cell carrying its own formula.
+        /// Replace a number in the note with a formula cell carrying its own formula.
         /// </summary>
         internal static bool TryApplyLineFormula(TextRange target, string expectedText, string formula, IDictionary<string, double> variables, out string error)
         {
@@ -241,38 +555,44 @@ namespace DesktopNote
             return true;
         }
 
-        /// <summary>
-        /// Recalculate every formula cell of one note using that note's rate variables.
-        /// Returns true when any displayed text changed.
-        /// </summary>
+        #endregion
+
+        #region Recalculation
+
         private static bool recalculating;
 
+        /// <summary>
+        /// Recalculate every formula cell of one note using that note's rate variables and
+        /// the other numeric values of the note (cell addresses). Iterates until stable so
+        /// formulas can reference each other in any order.
+        /// Returns true when any displayed text changed.
+        /// </summary>
         internal static bool Recalculate(MainWindow win)
         {
             if (recalculating) return false;
             if (win == null || win.RTB_Main == null || win.RTB_Main.Document == null) return false;
             recalculating = true;
             try {
-                Dictionary<string, double> vars = GetVariables(win);
+                FlowDocument doc = win.RTB_Main.Document;
+                Dictionary<string, double> rateVars = GetRateVariables(win);
                 Dictionary<string, double> noteVars = FormulaCodec.ParseTextVariables(GetNoteText(win));
                 bool changed = false;
-                if (noteVars.Count > 0)
-                    changed |= ApplyUsdtToParagraphs(win.RTB_Main.Document, noteVars);
-                List<Run> runs = CollectRuns(win.RTB_Main.Document);
-                foreach (Run run in runs) {
-                    string text = run.Text;
-                    string updated = text;
-                    List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(text);
-                    if (cells.Count > 0) {
-                        updated = RebuildRunText(text, cells, -1, null, vars, true);
-                        if (!Equals(run.Foreground, FormulaBrush)) run.Foreground = FormulaBrush;
+                for (int pass = 0; pass < 30; pass++) {
+                    bool passChanged = false;
+                    List<CellToken> tokens;
+                    Dictionary<string, CellToken> byAddress;
+                    List<RunCellInfo> runCells;
+                    BuildDocumentModel(doc, out tokens, out byAddress, out runCells);
+
+                    if (noteVars.Count > 0 && ApplyUsdtAutoToDocument(doc, tokens, noteVars)) {
+                        passChanged = true;
+                        BuildDocumentModel(doc, out tokens, out byAddress, out runCells);
                     }
-                    if (noteVars.Count > 0)
-                        updated = ApplyUsdtAuto(updated, noteVars);
-                    if (!string.Equals(text, updated, StringComparison.Ordinal)) {
-                        run.Text = updated;
-                        changed = true;
-                    }
+                    if (runCells.Count > 0)
+                        passChanged |= EvaluateFormulaCells(tokens, byAddress, runCells, rateVars);
+
+                    if (passChanged) changed = true;
+                    else break;
                 }
                 return changed;
             }
@@ -281,31 +601,222 @@ namespace DesktopNote
             }
         }
 
-        /// <summary>
-        /// Handles a price line whose number is split across several Runs inside one
-        /// Paragraph (e.g. the result typed while some formatting differs): rewrite
-        /// the paragraph as plain text so the cross-Run pattern can be recalculated.
-        /// Paragraphs containing formula cells are left untouched here.
-        /// </summary>
-        private static bool ApplyUsdtToParagraphs(FlowDocument doc, IDictionary<string, double> noteVars)
+        private static bool EvaluateFormulaCells(List<CellToken> tokens, Dictionary<string, CellToken> byAddress,
+            List<RunCellInfo> runCells, IDictionary<string, double> rateVars)
         {
+            var nodes = new Dictionary<string, RunCellInfo>(StringComparer.OrdinalIgnoreCase);
+            foreach (RunCellInfo rc in runCells) {
+                if (rc.Token == null || rc.Token.Address == null) continue;
+                nodes[rc.Token.Address] = rc;
+            }
+            var deps = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, RunCellInfo> kv in nodes) {
+                var list = new List<string>();
+                string formula = kv.Value.Cell.Formula ?? "";
+                foreach (Match m in AddressRefRegex.Matches(formula)) {
+                    string id = m.Value;
+                    if (nodes.ContainsKey(id)) list.Add(id);
+                }
+                deps[kv.Key] = list;
+            }
+            var cyclic = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var path = new List<string>();
+            foreach (string addr in nodes.Keys)
+                if (!state.ContainsKey(addr) || state[addr] == 0)
+                    VisitNode(addr, deps, state, path, cyclic);
+
+            var newDisplayByRun = new Dictionary<Run, Dictionary<int, string>>();
+            foreach (KeyValuePair<string, RunCellInfo> kv in nodes) {
+                string addr = kv.Key;
+                RunCellInfo rc = kv.Value;
+                string formula = rc.Cell.Formula ?? "";
+                string display;
+                if (cyclic.Contains(addr)) {
+                    display = "#CIRC!";
+                }
+                else {
+                    string propagated = null;
+                    foreach (Match m in AddressRefRegex.Matches(formula)) {
+                        string id = m.Value;
+                        if (string.Equals(id, addr, StringComparison.OrdinalIgnoreCase)) {
+                            propagated = "#CIRC!";
+                            break;
+                        }
+                        CellToken target;
+                        if (!byAddress.TryGetValue(id, out target)) continue;
+                        if (cyclic.Contains(target.Address)) {
+                            propagated = "#CIRC!";
+                            break;
+                        }
+                        if (!target.HasValue) {
+                            propagated = target.Text;
+                            break;
+                        }
+                    }
+                    if (propagated != null) {
+                        display = propagated;
+                    }
+                    else {
+                        var vars = new Dictionary<string, double>(rateVars, StringComparer.OrdinalIgnoreCase);
+                        vars.Remove(addr);
+                        foreach (CellToken tk in tokens) {
+                            if (tk.HasValue && !string.Equals(tk.Address, addr, StringComparison.OrdinalIgnoreCase))
+                                vars[tk.Address] = tk.Value;
+                        }
+                        double value;
+                        string error;
+                        if (FormulaEngine.TryEvaluate(formula, vars, out value, out error))
+                            display = FormulaEngine.FormatNumber(value);
+                        else
+                            display = error;
+                    }
+                }
+                Dictionary<int, string> byRun;
+                if (!newDisplayByRun.TryGetValue(rc.Run, out byRun)) {
+                    byRun = new Dictionary<int, string>();
+                    newDisplayByRun[rc.Run] = byRun;
+                }
+                byRun[rc.CellIndex] = display;
+            }
+
+            bool changed = false;
+            foreach (KeyValuePair<Run, Dictionary<int, string>> kv in newDisplayByRun) {
+                Run run = kv.Key;
+                string raw = run.Text;
+                List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(raw);
+                string rebuilt = RebuildRunWithDisplays(raw, cells, kv.Value);
+                if (!string.Equals(raw, rebuilt, StringComparison.Ordinal)) {
+                    run.Text = rebuilt;
+                    changed = true;
+                }
+                if (!Equals(run.Foreground, FormulaBrush)) run.Foreground = FormulaBrush;
+            }
+            return changed;
+        }
+
+        private static void VisitNode(string addr, Dictionary<string, List<string>> deps,
+            Dictionary<string, int> state, List<string> path, HashSet<string> cyclic)
+        {
+            state[addr] = 1;
+            path.Add(addr);
+            List<string> list;
+            if (deps.TryGetValue(addr, out list)) {
+                foreach (string dep in list) {
+                    int st;
+                    if (!state.TryGetValue(dep, out st) || st == 0) {
+                        VisitNode(dep, deps, state, path, cyclic);
+                    }
+                    else if (st == 1) {
+                        int idx = -1;
+                        for (int i = 0; i < path.Count; i++) {
+                            if (string.Equals(path[i], dep, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
+                        }
+                        if (idx >= 0)
+                            for (int i = idx; i < path.Count; i++) cyclic.Add(path[i]);
+                    }
+                }
+            }
+            path.RemoveAt(path.Count - 1);
+            state[addr] = 2;
+        }
+
+        private static string RebuildRunWithDisplays(string text, List<FormulaCodec.FormulaCell> cells,
+            IDictionary<int, string> displays)
+        {
+            var sb = new StringBuilder();
+            int cursor = 0;
+            for (int i = 0; i < cells.Count; i++) {
+                FormulaCodec.FormulaCell cell = cells[i];
+                if (cell.Open > cursor) sb.Append(text, cursor, cell.Open - cursor);
+                string display = cell.Display;
+                if (displays != null) {
+                    string d;
+                    if (displays.TryGetValue(i, out d) && d != null) display = d;
+                }
+                sb.Append(FormulaCodec.EncodeCell(cell.Formula, display));
+                cursor = cell.End;
+            }
+            if (cursor < text.Length) sb.Append(text, cursor, text.Length - cursor);
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// Handles price lines ("amount usdt result"). Paragraphs without formula cells are
+        /// rewritten as plain text; paragraphs with formula cells only get their plain result
+        /// number replaced, so formula encodings keep working.
+        /// </summary>
+        private static bool ApplyUsdtAutoToDocument(FlowDocument doc, List<CellToken> tokens, IDictionary<string, double> noteVars)
+        {
+            if (noteVars == null || noteVars.Count == 0) return false;
             bool changed = false;
             List<Paragraph> paragraphs = CollectParagraphs(doc);
-            foreach (Paragraph p in paragraphs) {
+            for (int pi = 0; pi < paragraphs.Count; pi++) {
+                int row = pi + 1;
+                Paragraph p = paragraphs[pi];
                 var runs = new List<Run>();
                 CollectInlines(p.Inlines, runs);
-                if (runs.Count < 2) continue;
-                bool hasMark = false;
+                var sb = new StringBuilder();
+                bool hasCell = false;
                 foreach (Run r in runs) {
-                    if (r.Text.IndexOf(FormulaCodec.Mark) >= 0) { hasMark = true; break; }
+                    string t = r.Text ?? "";
+                    if (t.IndexOf(FormulaCodec.Mark) >= 0) hasCell = true;
+                    sb.Append(FormulaCodec.StripHidden(t));
                 }
-                if (hasMark) continue;
-                string plain = new TextRange(p.ContentStart, p.ContentEnd).Text;
-                if (plain.IndexOf("usdt", StringComparison.OrdinalIgnoreCase) < 0) continue;
-                string updated = ApplyUsdtAuto(plain, noteVars);
-                if (string.Equals(plain, updated, StringComparison.Ordinal)) continue;
-                new TextRange(p.ContentStart, p.ContentEnd).Text = updated;
-                changed = true;
+                string visible = sb.ToString();
+                if (visible.IndexOf("usdt", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                MatchCollection matches = UsdtAutoRegex.Matches(visible);
+                if (matches.Count == 0) continue;
+
+                if (!hasCell) {
+                    string updated = ApplyUsdtAuto(visible, noteVars);
+                    if (string.Equals(visible, updated, StringComparison.Ordinal)) continue;
+                    if (runs.Count == 1) {
+                        runs[0].Text = updated;
+                    }
+                    else {
+                        new TextRange(p.ContentStart, p.ContentEnd).Text = updated;
+                    }
+                    changed = true;
+                    continue;
+                }
+
+                var edits = new List<TextEdit>();
+                foreach (Match m in matches) {
+                    Group gr = m.Groups["result"];
+                    CellToken rt = FindTokenForRange(tokens, row, gr.Index, gr.Index + gr.Length);
+                    if (rt == null || rt.CellIndex >= 0 || rt.Run == null) continue;
+                    Group ga = m.Groups["amount"];
+                    CellToken at = FindTokenForRange(tokens, row, ga.Index, ga.Index + ga.Length);
+                    double amountValue;
+                    if (at != null && at.HasValue) amountValue = at.Value;
+                    else if (!FormulaCodec.TryParseNumber(ga.Value, out amountValue)) continue;
+                    double v = amountValue;
+                    bool rateOk = true;
+                    foreach (double rate in noteVars.Values) {
+                        if (rate == 0) { rateOk = false; break; }
+                        v /= rate;
+                    }
+                    if (!rateOk || double.IsNaN(v) || double.IsInfinity(v)) continue;
+                    v = Math.Round(v, 2, MidpointRounding.AwayFromZero);
+                    string newText = FormulaEngine.FormatNumber(v);
+                    if (string.Equals(newText, gr.Value, StringComparison.Ordinal)) continue;
+                    int actualStart, actualEnd;
+                    if (!MapVisibleRangeToActual(rt.Run.Text, rt.RunVisibleStart, rt.RunVisibleEnd, out actualStart, out actualEnd)) continue;
+                    var ed = new TextEdit();
+                    ed.Run = rt.Run;
+                    ed.ActualStart = actualStart;
+                    ed.ActualEnd = actualEnd;
+                    ed.NewText = newText;
+                    edits.Add(ed);
+                }
+                edits.Sort(delegate(TextEdit a, TextEdit b) { return b.ActualStart.CompareTo(a.ActualStart); });
+                foreach (TextEdit ed in edits) {
+                    string raw = ed.Run.Text;
+                    if (ed.ActualStart < 0 || ed.ActualEnd > raw.Length || ed.ActualEnd < ed.ActualStart) continue;
+                    ed.Run.Text = raw.Substring(0, ed.ActualStart) + ed.NewText + raw.Substring(ed.ActualEnd);
+                    changed = true;
+                }
             }
             return changed;
         }
@@ -389,6 +900,8 @@ namespace DesktopNote
             if (cursor < text.Length) sb.Append(text, cursor, text.Length - cursor);
             return sb.ToString();
         }
+
+        #endregion
 
         /// <summary>
         /// Find the formula cell under a text pointer (click / caret).

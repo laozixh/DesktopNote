@@ -103,6 +103,56 @@ namespace DesktopNote
         }
 
         /// <summary>
+        /// Remove formula-cell encodings, leaving only what the user sees.
+        /// </summary>
+        internal static string StripHidden(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            List<FormulaCell> cells = FindCells(text);
+            if (cells.Count == 0) return text;
+            var sb = new StringBuilder(text.Length);
+            int cursor = 0;
+            foreach (FormulaCell cell in cells) {
+                if (cell.Open > cursor) sb.Append(text, cursor, cell.Open - cursor);
+                sb.Append(cell.Display);
+                cursor = cell.End;
+            }
+            if (cursor < text.Length) sb.Append(text, cursor, text.Length - cursor);
+            return sb.ToString();
+        }
+
+        /// <summary>Excel-style column name: 1 -> A, 26 -> Z, 27 -> AA.</summary>
+        internal static string ColumnName(int column)
+        {
+            if (column < 1) column = 1;
+            var sb = new StringBuilder();
+            while (column > 0) {
+                int rem = (column - 1) % 26;
+                sb.Insert(0, (char)('A' + rem));
+                column = (column - 1) / 26;
+            }
+            return sb.ToString();
+        }
+
+        internal static string MakeAddress(int row, int column)
+        {
+            return ColumnName(column) + row.ToString(CultureInfo.InvariantCulture);
+        }
+
+        internal static readonly Regex NumberRegex = new Regex(
+            @"\d[\d,]*(?:\.\d+)?", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        internal static bool TryParseNumber(string text, out double value)
+        {
+            value = 0;
+            if (string.IsNullOrEmpty(text)) return false;
+            string clean = text.Replace(",", "").Trim();
+            if (clean.Length == 0) return false;
+            return double.TryParse(clean, NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
+                   double.TryParse(clean, NumberStyles.Float, CultureInfo.CurrentCulture, out value);
+        }
+
+        /// <summary>
         /// Parse per-note rate variables: one NAME=value per line (or separated by ';').
         /// Lines starting with '#' are ignored.
         /// </summary>

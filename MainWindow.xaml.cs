@@ -362,6 +362,15 @@ namespace DesktopNote
                     return;
                 }
             }
+            else {
+                TextPointer numStart;
+                TextPointer numEnd;
+                string numText;
+                if (FormulaManager.TryGetNumberAtPosition(check, out numStart, out numEnd, out numText)) {
+                    FormulaManager.OpenLineFormulaWindow(this, numStart, numEnd, numText, numText);
+                    return;
+                }
+            }
             FormulaManager.OpenFormulaWindow(this, null, -1);
         }
 
@@ -389,6 +398,11 @@ namespace DesktopNote
             if (FormulaManager.TryGetUsdtValueAtPosition(pos, out start, out end, out amount, out resultText)) {
                 e.Handled = true;
                 FormulaManager.OpenLineFormulaWindow(this, start, end, amount, resultText);
+                return;
+            }
+            if (pos != null && FormulaManager.TryGetNumberAtPosition(pos, out start, out end, out resultText)) {
+                e.Handled = true;
+                FormulaManager.OpenLineFormulaWindow(this, start, end, resultText, resultText);
             }
         }
 
