@@ -1311,14 +1311,14 @@ namespace DesktopNote
 
         private void TM_RateNotice_Click(object sender, RoutedEventArgs e)
         {
-            DesktopNote.Properties.Settings.Default.RateNoticeEnabled = !DesktopNote.Properties.Settings.Default.RateNoticeEnabled;
-            DesktopNote.Properties.Settings.Default.Save();
+            global::DesktopNote.Properties.Settings.Default.RateNoticeEnabled = !global::DesktopNote.Properties.Settings.Default.RateNoticeEnabled;
+            global::DesktopNote.Properties.Settings.Default.Save();
             UpdateTrayRateNoticeMenu();
         }
 
         private void UpdateTrayRateNoticeMenu()
         {
-            bool enabled = DesktopNote.Properties.Settings.Default.RateNoticeEnabled;
+            bool enabled = global::DesktopNote.Properties.Settings.Default.RateNoticeEnabled;
             RateFeed.NoticesEnabled = enabled;
             if (App.TrayIcon != null && App.TrayIcon.ContextMenu != null) {
                 foreach (object item in App.TrayIcon.ContextMenu.Items) {
