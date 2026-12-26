@@ -342,6 +342,7 @@ namespace DesktopNote
 
         private void RTB_Main_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (ProtectFormulaCellEditing(e)) return;
             if (e.Key == Key.D && Keyboard.Modifiers == ModifierKeys.Control)
                 App.FormatWindow.ToggleStrike(null, null);
             else if (e.Key == Key.V && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
@@ -675,29 +676,138 @@ namespace DesktopNote
             return true;
         }
 
-        /// <summary>Select everything between two whitespace boundaries around the given pointer.</summary>
+        /// <summary>
+        /// Select everything between two whitespace boundaries around the given pointer.
+        /// Works on the paragraph's visible text instead of walking TextPointer character by character,
+        /// which is slow when formula cells (with plenty of zero-width encoding) are around.
+        /// </summary>
         private void SelectSpaceDelimited(TextPointer pos)
         {
             if (pos == null) return;
-            TextPointer start = pos;
-            TextPointer end = pos;
-            int guard = 0;
-            while (guard++ < 10000) {
-                TextPointer prev = start.GetPositionAtOffset(-1, LogicalDirection.Backward);
-                if (prev == null || prev.CompareTo(start) >= 0) break;
-                string ch = new TextRange(prev, start).Text;
-                if (IsWhitespaceOnly(ch)) break;
-                start = prev;
+            Paragraph paragraph = pos.Paragraph;
+            if (paragraph == null) {
+                RTB_Main.Selection.Select(pos, pos);
+                return;
             }
-            guard = 0;
-            while (guard++ < 10000) {
-                TextPointer next = end.GetPositionAtOffset(1, LogicalDirection.Forward);
-                if (next == null || next.CompareTo(end) <= 0) break;
-                string ch = new TextRange(end, next).Text;
-                if (IsWhitespaceOnly(ch)) break;
-                end = next;
+            string raw;
+            int rawOffset;
+            try {
+                raw = new TextRange(paragraph.ContentStart, paragraph.ContentEnd).Text ?? "";
+                rawOffset = new TextRange(paragraph.ContentStart, pos).Text.Length;
             }
-            RTB_Main.Selection.Select(start, end);
+            catch (ArgumentException) {
+                RTB_Main.Selection.Select(pos, pos);
+                return;
+            }
+            if (rawOffset < 0) rawOffset = 0;
+            if (rawOffset > raw.Length) rawOffset = raw.Length;
+            List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(raw);
+            string visible = FormulaCodec.StripHidden(raw);
+            int visOffset = RawToVisibleOffset(cells, rawOffset, visible.Length);
+            int vStart = visOffset;
+            while (vStart > 0 && !char.IsWhiteSpace(visible[vStart - 1])) vStart--;
+            int vEnd = visOffset;
+            while (vEnd < visible.Length && !char.IsWhiteSpace(visible[vEnd])) vEnd++;
+            int rStart = VisibleToRawOffset(cells, vStart, raw.Length);
+            int rEnd = VisibleToRawOffset(cells, vEnd, raw.Length);
+            TextPointer start = paragraph.ContentStart.GetPositionAtOffset(rStart, LogicalDirection.Forward);
+            TextPointer end = paragraph.ContentStart.GetPositionAtOffset(rEnd, LogicalDirection.Forward);
+            RTB_Main.Selection.Select(start ?? paragraph.ContentStart, end ?? paragraph.ContentEnd);
+        }
+
+        private static int RawToVisibleOffset(List<FormulaCodec.FormulaCell> cells, int rawOffset, int visibleLength)
+        {
+            return FormulaInputGuard.RawToVisibleOffset(cells, rawOffset, visibleLength);
+        }
+
+        private static int VisibleToRawOffset(List<FormulaCodec.FormulaCell> cells, int visOffset, int rawLength)
+        {
+            return FormulaInputGuard.VisibleToRawOffset(cells, visOffset, rawLength);
+        }
+
+        private static bool TryFindCellAtCaret(TextPointer pos, out Run run, out int offset, out FormulaCodec.FormulaCell cell)
+        {
+            return FormulaInputGuard.TryFindCellAtCaret(pos, out run, out offset, out cell);
+        }
+
+        private bool ProtectFormulaCellEditing(KeyEventArgs e)
+        {
+            bool back = e.Key == Key.Back && Keyboard.Modifiers == ModifierKeys.None;
+            bool del = e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None;
+            bool left = e.Key == Key.Left && Keyboard.Modifiers == ModifierKeys.None;
+            bool right = e.Key == Key.Right && Keyboard.Modifiers == ModifierKeys.None;
+            bool cut = e.Key == Key.X && Keyboard.Modifiers == ModifierKeys.Control;
+            bool paste = e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control;
+            if (!back && !del && !left && !right && !cut && !paste) return false;
+            if (!RTB_Main.Selection.IsEmpty) {
+                if (back || del || cut || paste) AlignSelectionAroundFormulaCells();
+                return false;
+            }
+            TextPointer caret = RTB_Main.CaretPosition;
+            TextPointer moved = null;
+            if (back) moved = GetSafeEditCaret(caret, Key.Back);
+            else if (del) moved = GetSafeEditCaret(caret, Key.Delete);
+            else if (left) moved = GetSafeEditCaret(caret, Key.Left);
+            else if (right) moved = GetSafeEditCaret(caret, Key.Right);
+            if (moved == null) return false;
+            try { RTB_Main.CaretPosition = moved; }
+            catch (ArgumentException) { return false; }
+            if (left || right) {
+                e.Handled = true;
+                return true;
+            }
+            return false;
+        }
+
+        private static TextPointer MoveToRunOffset(Run run, int offset)
+        {
+            return FormulaInputGuard.MoveToRunOffset(run, offset);
+        }
+
+        private static TextPointer GetSafeEditCaret(TextPointer caret, Key key)
+        {
+            return FormulaInputGuard.GetSafeEditCaret(caret, key);
+        }
+
+        private static TextPointer ExpandSelectionEndpoint(TextPointer pos, bool isEnd)
+        {
+            return FormulaInputGuard.ExpandSelectionEndpoint(pos, isEnd);
+        }
+
+        private void AlignSelectionAroundFormulaCells()
+        {
+            if (RTB_Main.Selection.IsEmpty) return;
+            TextPointer start = RTB_Main.Selection.Start;
+            TextPointer end = RTB_Main.Selection.End;
+            TextPointer newStart = ExpandSelectionEndpoint(start, false);
+            TextPointer newEnd = ExpandSelectionEndpoint(end, true);
+            if (newStart == null && newEnd == null) return;
+            try { RTB_Main.Selection.Select(newStart ?? start, newEnd ?? end); }
+            catch (ArgumentException) { }
+        }
+
+        private bool fixingFormulaCaret;
+
+        private void RTB_Main_SelectionChanged(object sender, RoutedEventArgs e)
+        {
+            if (fixingFormulaCaret) return;
+            if (!RTB_Main.Selection.IsEmpty) return;
+            Run run;
+            int offset;
+            FormulaCodec.FormulaCell cell;
+            if (!TryFindCellAtCaret(RTB_Main.CaretPosition, out run, out offset, out cell)) return;
+            if (offset > cell.DisplayEnd && offset < cell.End) {
+                TextPointer np = MoveToRunOffset(run, cell.End);
+                if (np == null) return;
+                fixingFormulaCaret = true;
+                try { RTB_Main.CaretPosition = np; }
+                finally { fixingFormulaCaret = false; }
+            }
+        }
+
+        private void RTB_Main_PreviewTextInput(object sender, TextCompositionEventArgs e)
+        {
+            if (!RTB_Main.Selection.IsEmpty) AlignSelectionAroundFormulaCells();
         }
 
         private void RTB_Main_ToolTipOpening(object sender, ToolTipEventArgs e)
