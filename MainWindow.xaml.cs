@@ -346,6 +346,22 @@ namespace DesktopNote
 
         internal void OpenFormulaEditor()
         {
+            Run hitRun;
+            int hitIndex;
+            string hitFormula;
+            TextPointer check = RTB_Main.Selection.IsEmpty ? RTB_Main.CaretPosition : RTB_Main.Selection.Start;
+            if (FormulaManager.FindFormulaCellAtPosition(check, out hitRun, out hitIndex, out hitFormula)) {
+                FormulaManager.OpenFormulaWindow(this, hitRun, hitIndex);
+                return;
+            }
+            if (!RTB_Main.Selection.IsEmpty) {
+                string selected = RTB_Main.Selection.Text;
+                string trimmed = selected == null ? "" : selected.Trim();
+                if (FormulaManager.IsPlainNumberText(trimmed)) {
+                    FormulaManager.OpenLineFormulaWindow(this, RTB_Main.Selection.Start, RTB_Main.Selection.End, trimmed, trimmed);
+                    return;
+                }
+            }
             FormulaManager.OpenFormulaWindow(this, null, -1);
         }
 

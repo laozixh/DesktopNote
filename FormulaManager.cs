@@ -168,7 +168,7 @@ namespace DesktopNote
             return false;
         }
 
-        private static bool IsPlainNumberText(string text)
+        internal static bool IsPlainNumberText(string text)
         {
             if (string.IsNullOrEmpty(text)) return false;
             return Regex.IsMatch(text, @"^\d[\d,]*(?:\.\d+)?$", RegexOptions.CultureInvariant);
