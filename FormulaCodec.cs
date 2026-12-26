@@ -240,6 +240,25 @@ namespace DesktopNote
             RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         /// <summary>
+        /// If <paramref name="offset"/> is inside a NAME=value definition in a rate line,
+        /// return the variable name so clicking a rate in the note inserts its name.
+        /// </summary>
+        internal static bool TryFindVariableNameAt(string visibleText, int offset, out string name)
+        {
+            name = null;
+            if (string.IsNullOrEmpty(visibleText) || offset < 0) return false;
+            if (ParseTextVariables(visibleText).Count == 0) return false;
+            foreach (Match m in VariableDefRegex.Matches(visibleText)) {
+                if (offset < m.Index || offset > m.Index + m.Length) continue;
+                string candidate = m.Groups[1].Value;
+                if (!IsValidName(candidate)) return false;
+                name = candidate;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Names of the rate variables defined in the note text, in the order they first appear.
         /// </summary>
         internal static List<string> GetTextVariableNames(string text)

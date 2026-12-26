@@ -201,7 +201,7 @@ namespace DesktopNote
         internal void Formula(object sender, RoutedEventArgs e)
         {
             FadeOut();
-            FormulaManager.OpenFormulaWindow(MainWin, null, -1);
+            MainWin.OpenFormulaEditor();
         }
 
         #endregion

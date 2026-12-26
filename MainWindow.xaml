@@ -19,13 +19,17 @@
         <local:ThicknessConverter x:Key="ThicknessConverter"/>
     </Window.Resources>
     <Grid>
-        <Rectangle x:Name="Rec_BG" Fill="#FFFFF7C5" Margin="10" RadiusX="12" RadiusY="12"
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Rectangle x:Name="Rec_BG" Grid.Row="0" Fill="#FFFFF7C5" Margin="10" RadiusX="12" RadiusY="12"
                    MouseLeftButtonDown="Rec_BG_MouseLeftButtonDown" MouseLeftButtonUp="Rec_BG_MouseLeftButtonUp" MouseMove="Rec_BG_MouseMove" Cursor="SizeAll">
             <Rectangle.Effect>
                 <DropShadowEffect ShadowDepth="0" BlurRadius="8"/>
             </Rectangle.Effect>
         </Rectangle>
-        <RichTextBox x:Name="RTB_Main" Margin="20" Background="{x:Null}" BorderBrush="{x:Null}" AcceptsTab="True" BorderThickness="0" IsInactiveSelectionHighlightEnabled="True"
+        <RichTextBox x:Name="RTB_Main" Grid.Row="0" Margin="20" Background="{x:Null}" BorderBrush="{x:Null}" AcceptsTab="True" BorderThickness="0" IsInactiveSelectionHighlightEnabled="True"
                      TextChanged="RTB_Main_TextChanged" PreviewKeyDown="RTB_Main_PreviewKeyDown" PreviewMouseWheel="RTB_Main_PreviewMouseWheel"
                      GotKeyboardFocus="RTB_Main_GotKeyboardFocus" AllowDrop="True"
                      PreviewDragOver="RTB_Main_PreviewDrag" PreviewDrop="RTB_Main_PreviewDrop"
@@ -70,6 +74,28 @@
                 </List>
             </FlowDocument>
         </RichTextBox>
-        <TextBlock x:Name="TB_Status" Text="{StaticResource status_saved}" Margin="18" VerticalAlignment="Bottom" HorizontalAlignment="Right" Opacity="0.5" FontStyle="Italic" FontSize="10" Visibility="Hidden"/>
+        <TextBlock x:Name="TB_Status" Grid.Row="0" Text="{StaticResource status_saved}" Margin="18" VerticalAlignment="Bottom" HorizontalAlignment="Right" Opacity="0.5" FontStyle="Italic" FontSize="10" Visibility="Hidden"/>
+        <Border x:Name="Pnl_Formula" Grid.Row="1" Visibility="Collapsed" Margin="20,0,20,12" Padding="6,4" CornerRadius="6"
+                BorderBrush="#FFB8B08A" BorderThickness="1" Background="{Binding Fill, ElementName=Rec_BG}">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="TB_InlineCell" Grid.Column="0" Margin="2,0,6,0" VerticalAlignment="Center" FontSize="10" Opacity="0.75"/>
+                    <TextBox x:Name="TB_InlineFormula" Grid.Column="1" Height="22" Padding="2,1" FontSize="12" VerticalContentAlignment="Center"
+                             Foreground="{Binding Foreground, ElementName=RTB_Main}"
+                             TextChanged="TB_InlineFormula_TextChanged" PreviewKeyDown="TB_InlineFormula_PreviewKeyDown"/>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="6,0,0,0">
+                        <Button x:Name="Btn_InlineOk" Content="{StaticResource button_ok}" Click="Btn_InlineOk_Click" Padding="6,0" Height="22" MinWidth="42"/>
+                        <Button x:Name="Btn_InlineCancel" Content="{StaticResource button_cancel}" Click="Btn_InlineCancel_Click" Padding="6,0" Height="22" MinWidth="42" Margin="4,0,0,0"/>
+                    </StackPanel>
+                </Grid>
+                <TextBlock x:Name="TB_InlineInfo" Margin="0,3,0,0" FontSize="10" TextTrimming="CharacterEllipsis" Opacity="0.85"
+                           Text="{StaticResource hint_inline_formula}"/>
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>

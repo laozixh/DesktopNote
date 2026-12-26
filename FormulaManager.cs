@@ -290,6 +290,23 @@ namespace DesktopNote
             return null;
         }
 
+        /// <summary>If a text pointer is inside a NAME=value rate definition, return its variable name.</summary>
+        internal static bool TryGetRateNameAtPosition(TextPointer pos, out string name)
+        {
+            name = null;
+            if (pos == null) return false;
+            Paragraph p = pos.Paragraph;
+            if (p == null) return false;
+            string visible;
+            int offset;
+            try {
+                visible = FormulaCodec.StripHidden(new TextRange(p.ContentStart, p.ContentEnd).Text);
+                offset = FormulaCodec.StripHidden(new TextRange(p.ContentStart, pos).Text).Length;
+            }
+            catch (ArgumentException) { return false; }
+            return FormulaCodec.TryFindVariableNameAt(visible, offset, out name);
+        }
+
         /// <summary>Find a plain (non formula-cell) number under a text pointer.</summary>
         internal static bool TryGetNumberAtPosition(TextPointer pos, out TextPointer start, out TextPointer end, out string numberText)
         {
@@ -406,7 +423,7 @@ namespace DesktopNote
             window.FadeIn();
         }
 
-        private static void CloseFormulaWindow()
+        internal static void CloseFormulaWindow()
         {
             if (App.FormulaWindow != null) {
                 Win_Formula old = App.FormulaWindow;

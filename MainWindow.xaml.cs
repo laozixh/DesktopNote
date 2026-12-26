@@ -1,5 +1,6 @@
 using Hardcodet.Wpf.TaskbarNotification;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -52,6 +53,17 @@ namespace DesktopNote
         private DispatcherTimer DockTimer;
         private DispatcherTimer UndockTimer;
         private bool IsResizing;
+
+        #region Inline formula editor state
+        private Run inlineTargetRun;
+        private int inlineTargetCellIndex = -1;
+        private TextRange inlineLineTarget;
+        private string inlineLineAmount;
+        private string inlineLineExpectedText;
+        private string inlineTargetAddress;
+        private bool inlineLoading;
+        private bool IsInlineFormulaOpen => Pnl_Formula != null && Pnl_Formula.Visibility == Visibility.Visible;
+        #endregion
 
 
         public MainWindow(Setting setting)
@@ -346,19 +358,20 @@ namespace DesktopNote
 
         internal void OpenFormulaEditor()
         {
+            if (App.FormatWindow != null && App.FormatWindow.Opacity == 1) App.FormatWindow.FadeOut();
             Run hitRun;
             int hitIndex;
             string hitFormula;
             TextPointer check = RTB_Main.Selection.IsEmpty ? RTB_Main.CaretPosition : RTB_Main.Selection.Start;
             if (FormulaManager.FindFormulaCellAtPosition(check, out hitRun, out hitIndex, out hitFormula)) {
-                FormulaManager.OpenFormulaWindow(this, hitRun, hitIndex);
+                BeginInlineFormula(hitRun, hitIndex, null, null, null);
                 return;
             }
             if (!RTB_Main.Selection.IsEmpty) {
                 string selected = RTB_Main.Selection.Text;
                 string trimmed = selected == null ? "" : selected.Trim();
                 if (FormulaManager.IsPlainNumberText(trimmed)) {
-                    FormulaManager.OpenLineFormulaWindow(this, RTB_Main.Selection.Start, RTB_Main.Selection.End, trimmed, trimmed);
+                    BeginInlineFormula(null, -1, new TextRange(RTB_Main.Selection.Start, RTB_Main.Selection.End), trimmed, trimmed);
                     return;
                 }
             }
@@ -367,11 +380,244 @@ namespace DesktopNote
                 TextPointer numEnd;
                 string numText;
                 if (FormulaManager.TryGetNumberAtPosition(check, out numStart, out numEnd, out numText)) {
-                    FormulaManager.OpenLineFormulaWindow(this, numStart, numEnd, numText, numText);
+                    BeginInlineFormula(null, -1, new TextRange(numStart, numEnd), numText, numText);
                     return;
                 }
             }
-            FormulaManager.OpenFormulaWindow(this, null, -1);
+            BeginInlineFormula(null, -1, null, null, null);
+        }
+
+        private static string StrRes(string key)
+        {
+            ResourceDictionary res = App.Res;
+            if (res != null) {
+                object o = res[key];
+                string s = o as string;
+                if (s != null) return s;
+            }
+            return key;
+        }
+
+        /// <summary>Open the inline formula bar docked at the bottom of this note (no popup window).</summary>
+        internal void BeginInlineFormula(Run run, int cellIndex, TextRange lineTarget, string lineAmount, string lineExpected)
+        {
+            if (Pnl_Formula == null || TB_InlineFormula == null) return;
+            FormulaManager.CloseFormulaWindow();
+            inlineTargetRun = run;
+            inlineTargetCellIndex = cellIndex;
+            inlineLineTarget = lineTarget;
+            inlineLineAmount = lineAmount;
+            inlineLineExpectedText = lineExpected;
+            inlineTargetAddress = null;
+            if (run != null && cellIndex >= 0)
+                inlineTargetAddress = FormulaManager.GetCellAddress(this, run, cellIndex);
+            else if (lineTarget != null)
+                inlineTargetAddress = FormulaManager.GetCellAddressAtPosition(this, lineTarget.Start);
+            TB_InlineCell.Text = inlineTargetAddress == null ? "" : StrRes("label_formula_cell") + " " + inlineTargetAddress;
+            string prefilled = "";
+            if (run != null && cellIndex >= 0) {
+                List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(run.Text ?? "");
+                if (cellIndex < cells.Count) prefilled = cells[cellIndex].Formula;
+            }
+            else if (lineTarget != null) {
+                prefilled = BuildDefaultLineFormula(lineAmount);
+            }
+            inlineLoading = true;
+            TB_InlineFormula.Text = prefilled;
+            inlineLoading = false;
+            Pnl_Formula.Visibility = Visibility.Visible;
+            TB_InlineFormula.Focus();
+            TB_InlineFormula.CaretIndex = (TB_InlineFormula.Text ?? "").Length;
+            TB_InlineFormula.SelectionLength = 0;
+            UpdateInlinePreview();
+        }
+
+        private string BuildDefaultLineFormula(string amount)
+        {
+            var names = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string n in FormulaCodec.GetTextVariableNames(FormulaManager.GetNoteText(this)))
+                if (seen.Add(n)) names.Add(n);
+            Dictionary<string, double> extra;
+            string bad;
+            string editorVars = CurrentSetting == null ? null : CurrentSetting.FormulaVariables;
+            if (FormulaCodec.TryParseVariables(editorVars, out extra, out bad)) {
+                foreach (string n in extra.Keys)
+                    if (seen.Add(n)) names.Add(n);
+            }
+            string amt = (amount ?? "").Trim();
+            if (amt.Length == 0) amt = "0";
+            var parts = new List<string> { amt };
+            parts.AddRange(names);
+            return string.Join("/", parts.ToArray());
+        }
+
+        /// <summary>Insert a cell address or rate variable name at the formula text caret.</summary>
+        private void InsertInlineReference(string reference)
+        {
+            if (!IsInlineFormulaOpen || string.IsNullOrEmpty(reference)) return;
+            string text = TB_InlineFormula.Text ?? "";
+            int start = TB_InlineFormula.SelectionStart;
+            int len = TB_InlineFormula.SelectionLength;
+            if (start < 0) start = text.Length;
+            if (start > text.Length) start = text.Length;
+            if (len < 0 || len > text.Length - start) len = 0;
+            TB_InlineFormula.Text = text.Remove(start, len).Insert(start, reference);
+            TB_InlineFormula.CaretIndex = start + reference.Length;
+            TB_InlineFormula.SelectionLength = 0;
+            TB_InlineFormula.Focus();
+            UpdateInlinePreview();
+        }
+
+        private string ResolveInlineReferenceAt(TextPointer pos)
+        {
+            if (pos == null) return null;
+            string rateName;
+            if (FormulaManager.TryGetRateNameAtPosition(pos, out rateName) && !string.IsNullOrEmpty(rateName))
+                return rateName;
+            return FormulaManager.GetCellAddressAtPosition(this, pos);
+        }
+
+        private void TB_InlineFormula_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (inlineLoading) return;
+            UpdateInlinePreview();
+        }
+
+        private void TB_InlineFormula_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter) {
+                e.Handled = true;
+                ApplyInlineFormula();
+            }
+            else if (e.Key == Key.Escape) {
+                e.Handled = true;
+                EndInlineFormula();
+                RTB_Main.Focus();
+            }
+        }
+
+        private void Btn_InlineOk_Click(object sender, RoutedEventArgs e)
+        {
+            ApplyInlineFormula();
+        }
+
+        private void Btn_InlineCancel_Click(object sender, RoutedEventArgs e)
+        {
+            EndInlineFormula();
+            RTB_Main.Focus();
+        }
+
+        private void EndInlineFormula()
+        {
+            if (Pnl_Formula != null) Pnl_Formula.Visibility = Visibility.Collapsed;
+            inlineTargetRun = null;
+            inlineTargetCellIndex = -1;
+            inlineLineTarget = null;
+            inlineLineAmount = null;
+            inlineLineExpectedText = null;
+            inlineTargetAddress = null;
+            inlineLoading = true;
+            if (TB_InlineFormula != null) TB_InlineFormula.Text = "";
+            inlineLoading = false;
+            if (TB_InlineInfo != null) TB_InlineInfo.Text = StrRes("hint_inline_formula");
+        }
+
+        private void UpdateInlinePreview()
+        {
+            if (TB_InlineInfo == null || TB_InlineFormula == null) return;
+            string formula = TB_InlineFormula.Text == null ? "" : TB_InlineFormula.Text.Trim();
+            if (formula.StartsWith("=", StringComparison.Ordinal)) formula = formula.Substring(1).Trim();
+            if (formula.Length == 0) {
+                TB_InlineInfo.Text = StrRes("hint_inline_formula");
+                TB_InlineInfo.Foreground = SystemColors.GrayTextBrush;
+                return;
+            }
+            string currentAddress = ResolveInlineTargetAddress();
+            if (currentAddress != null && FormulaManager.FormulaReferencesAddress(formula, currentAddress)) {
+                TB_InlineInfo.Text = string.Format(StrRes("status_formula_error"), "#CIRC!");
+                TB_InlineInfo.Foreground = FormulaManager.ErrorBrush;
+                return;
+            }
+            Dictionary<string, double> vars = FormulaManager.GetVariables(this);
+            double value;
+            string error;
+            if (FormulaEngine.TryEvaluate(formula, vars, out value, out error)) {
+                TB_InlineInfo.Text = StrRes("label_formula_result") + " " + FormulaEngine.FormatNumber(value);
+                TB_InlineInfo.Foreground = FormulaManager.FormulaBrush;
+            }
+            else {
+                TB_InlineInfo.Text = string.Format(StrRes("status_formula_error"), error);
+                TB_InlineInfo.Foreground = FormulaManager.ErrorBrush;
+            }
+        }
+
+        private string ResolveInlineTargetAddress()
+        {
+            string address = inlineTargetAddress;
+            if (inlineTargetRun != null && inlineTargetCellIndex >= 0) {
+                string now = FormulaManager.GetCellAddress(this, inlineTargetRun, inlineTargetCellIndex);
+                if (now != null) address = now;
+            }
+            else if (inlineLineTarget != null) {
+                string now = FormulaManager.GetCellAddressAtPosition(this, inlineLineTarget.Start);
+                if (now != null) address = now;
+            }
+            return address;
+        }
+
+        private void ShowInlineError(string code)
+        {
+            string error = code ?? "#ERROR";
+            if (TB_InlineInfo != null) {
+                TB_InlineInfo.Text = string.Format(StrRes("status_formula_error"), error);
+                TB_InlineInfo.Foreground = FormulaManager.ErrorBrush;
+            }
+        }
+
+        private void ApplyInlineFormula()
+        {
+            string formula = TB_InlineFormula.Text == null ? "" : TB_InlineFormula.Text.Trim();
+            if (formula.StartsWith("=", StringComparison.Ordinal)) formula = formula.Substring(1).Trim();
+            if (formula.Length == 0) {
+                if (TB_InlineInfo != null) {
+                    TB_InlineInfo.Text = StrRes("status_formula_empty");
+                    TB_InlineInfo.Foreground = FormulaManager.ErrorBrush;
+                }
+                return;
+            }
+            string targetAddress = ResolveInlineTargetAddress();
+            if (targetAddress != null && FormulaManager.FormulaReferencesAddress(formula, targetAddress)) {
+                ShowInlineError("#CIRC!");
+                return;
+            }
+            FormulaManager.CloseFormulaWindow();
+            if (inlineLineTarget != null) {
+                Dictionary<string, double> lineVars = FormulaManager.GetVariables(this);
+                string lineError;
+                if (!FormulaManager.TryApplyLineFormula(inlineLineTarget, inlineLineExpectedText, formula, lineVars, out lineError)) {
+                    ShowInlineError(lineError);
+                    return;
+                }
+                FormulaManager.Recalculate(this);
+                TriggerAutoSave();
+                EndInlineFormula();
+                RTB_Main.Focus();
+                return;
+            }
+            Dictionary<string, double> vars = FormulaManager.GetVariables(this);
+            string error;
+            bool ok;
+            if (inlineTargetRun != null) ok = FormulaManager.TryUpdate(inlineTargetRun, inlineTargetCellIndex, formula, vars, out error);
+            else ok = FormulaManager.TryInsert(this, formula, vars, out error);
+            if (!ok) {
+                ShowInlineError(error);
+                return;
+            }
+            FormulaManager.Recalculate(this);
+            TriggerAutoSave();
+            EndInlineFormula();
+            RTB_Main.Focus();
         }
 
         internal void TriggerAutoSave()
@@ -382,13 +628,19 @@ namespace DesktopNote
         private void RTB_Main_PreviewMouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
             if (e.ChangedButton != MouseButton.Left) return;
+            if (IsInlineFormulaOpen) {
+                e.Handled = true;
+                return;
+            }
             TextPointer pos = RTB_Main.GetPositionFromPoint(e.GetPosition(RTB_Main), true);
+            if (pos == null) return;
+            if (App.FormatWindow != null && App.FormatWindow.Opacity == 1) App.FormatWindow.FadeOut();
             Run run;
             int cellIndex;
             string formula;
             if (FormulaManager.FindFormulaCellAtPosition(pos, out run, out cellIndex, out formula)) {
                 e.Handled = true;
-                FormulaManager.OpenFormulaWindow(this, run, cellIndex);
+                BeginInlineFormula(run, cellIndex, null, null, null);
                 return;
             }
             TextPointer start;
@@ -397,12 +649,12 @@ namespace DesktopNote
             string resultText;
             if (FormulaManager.TryGetUsdtValueAtPosition(pos, out start, out end, out amount, out resultText)) {
                 e.Handled = true;
-                FormulaManager.OpenLineFormulaWindow(this, start, end, amount, resultText);
+                BeginInlineFormula(null, -1, new TextRange(start, end), amount, resultText);
                 return;
             }
-            if (pos != null && FormulaManager.TryGetNumberAtPosition(pos, out start, out end, out resultText)) {
+            if (FormulaManager.TryGetNumberAtPosition(pos, out start, out end, out resultText)) {
                 e.Handled = true;
-                FormulaManager.OpenLineFormulaWindow(this, start, end, resultText, resultText);
+                BeginInlineFormula(null, -1, new TextRange(start, end), resultText, resultText);
             }
         }
 
@@ -452,6 +704,19 @@ namespace DesktopNote
         {
             if (e.ChangedButton == MouseButton.Left && App.FormatWindow?.Opacity == 1) {
                 App.FormatWindow.FadeOut();
+            }
+            if (e.ChangedButton == MouseButton.Left && IsInlineFormulaOpen) {
+                if (e.ClickCount == 1) {
+                    TextPointer pos = RTB_Main.GetPositionFromPoint(e.GetPosition(RTB_Main), true);
+                    string reference = ResolveInlineReferenceAt(pos);
+                    if (reference != null) {
+                        InsertInlineReference(reference);
+                        e.Handled = true;
+                    }
+                }
+                else {
+                    e.Handled = true;
+                }
             }
         }
 
