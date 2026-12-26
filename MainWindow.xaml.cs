@@ -351,10 +351,6 @@ namespace DesktopNote
                 App.FormatWindow.Find(null, null);
             else if (e.Key == Key.H && Keyboard.Modifiers == ModifierKeys.Control)
                 App.FormatWindow.ToggleHighlight(null, null);
-            else if ((e.Key == Key.OemPlus || e.Key == Key.Add) && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) {
-                e.Handled = true;
-                OpenFormulaEditor();
-            }
         }
 
         internal void OpenFormulaEditor()
@@ -386,6 +382,46 @@ namespace DesktopNote
                 }
             }
             BeginInlineFormula(null, -1, null, null, null);
+        }
+
+        private void OpenFormulaAtPosition(TextPointer pos)
+        {
+            if (App.FormatWindow != null && App.FormatWindow.Opacity == 1) App.FormatWindow.FadeOut();
+            // 优先使用当前选中的内容（选中的数字或公式格子）
+            if (!RTB_Main.Selection.IsEmpty) {
+                Run selRun;
+                int selIndex;
+                string selFormula;
+                if (FormulaManager.FindFormulaCellAtPosition(RTB_Main.Selection.Start, out selRun, out selIndex, out selFormula)) {
+                    BeginInlineFormula(selRun, selIndex, null, null, null);
+                    return;
+                }
+                TextPointer selNumStart;
+                TextPointer selNumEnd;
+                string selNumText;
+                if (FormulaManager.TryGetNumberAtPosition(RTB_Main.Selection.Start, out selNumStart, out selNumEnd, out selNumText)) {
+                    BeginInlineFormula(null, -1, new TextRange(selNumStart, selNumEnd), selNumText, selNumText);
+                    return;
+                }
+            }
+            if (pos != null) {
+                Run hitRun;
+                int hitIndex;
+                string hitFormula;
+                if (FormulaManager.FindFormulaCellAtPosition(pos, out hitRun, out hitIndex, out hitFormula)) {
+                    BeginInlineFormula(hitRun, hitIndex, null, null, null);
+                    return;
+                }
+                TextPointer numStart;
+                TextPointer numEnd;
+                string numText;
+                if (FormulaManager.TryGetNumberAtPosition(pos, out numStart, out numEnd, out numText)) {
+                    BeginInlineFormula(null, -1, new TextRange(numStart, numEnd), numText, numText);
+                    return;
+                }
+            }
+            if (pos != null) RTB_Main.CaretPosition = pos;
+            OpenFormulaEditor();
         }
 
         private static string StrRes(string key)
@@ -955,6 +991,13 @@ namespace DesktopNote
 
         private void RTB_Main_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
+            if (e.ChangedButton == MouseButton.Left && e.ClickCount == 1 &&
+                Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && !IsInlineFormulaOpen) {
+                TextPointer pos = RTB_Main.GetPositionFromPoint(e.GetPosition(RTB_Main), true);
+                e.Handled = true;
+                OpenFormulaAtPosition(pos);
+                return;
+            }
             if (e.ChangedButton == MouseButton.Left && App.FormatWindow?.Opacity == 1) {
                 App.FormatWindow.FadeOut();
             }
@@ -1089,6 +1132,7 @@ namespace DesktopNote
         {
             //check and merge previous settings
             Setting.Upgrade();
+            UpdateTrayRateNoticeMenu();
 
             //create tray icon so you can still use the app when notes fail to load
             if (App.TrayIcon == null) {
@@ -1103,6 +1147,7 @@ namespace DesktopNote
                 //tray icon double click
                 App.TrayIcon.TrayMouseDoubleClick += TrayIcon_TrayMouseDoubleClick;
             }
+            UpdateTrayRateNoticeMenu();
 
             //load settings and content
             if (CurrentSetting.Flags.HasFlag(Setting.NoteFlag.Existing) && !LoadNote(this)) {
@@ -1261,6 +1306,27 @@ namespace DesktopNote
                 win.DockedTo = DockStatus.None;
                 win.LastDockedTo = DockStatus.None;
                 i += 1;
+            }
+        }
+
+        private void TM_RateNotice_Click(object sender, RoutedEventArgs e)
+        {
+            DesktopNote.Properties.Settings.Default.RateNoticeEnabled = !DesktopNote.Properties.Settings.Default.RateNoticeEnabled;
+            DesktopNote.Properties.Settings.Default.Save();
+            UpdateTrayRateNoticeMenu();
+        }
+
+        private void UpdateTrayRateNoticeMenu()
+        {
+            bool enabled = DesktopNote.Properties.Settings.Default.RateNoticeEnabled;
+            RateFeed.NoticesEnabled = enabled;
+            if (App.TrayIcon != null && App.TrayIcon.ContextMenu != null) {
+                foreach (object item in App.TrayIcon.ContextMenu.Items) {
+                    MenuItem mi = item as MenuItem;
+                    if (mi != null && string.Equals(mi.Tag as string, "rate_notice", StringComparison.Ordinal)) {
+                        mi.Header = StrRes(enabled ? "menu_rate_notice_off" : "menu_rate_notice_on");
+                    }
+                }
             }
         }
 

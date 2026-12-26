@@ -14,6 +14,7 @@
             <MenuItem Header="{StaticResource menu_newnote}" Click="TM_NewNote_Click"/>
             <MenuItem Header="{StaticResource menu_opennote}" Click="TM_OpenNote_Click"/>
             <MenuItem Header="{StaticResource menu_reset_positions}" Click="TM_ResetPos_Click"/>
+            <MenuItem Header="{StaticResource menu_rate_notice_off}" Tag="rate_notice" Click="TM_RateNotice_Click"/>
             <MenuItem Header="{StaticResource menu_exit}" Click="TM_Exit_Click"/>
         </ContextMenu>
         <local:ThicknessConverter x:Key="ThicknessConverter"/>

@@ -30,6 +30,8 @@ namespace DesktopNote
         private static string lastError = "";
         private static string lastUpdateText = "";
         private static string lastSource = "";
+        /// <summary>Whether the bottom-right "global rates updated" notice is shown (tray menu toggle).</summary>
+        internal static bool NoticesEnabled = true;
 
         internal static event Action RatesChanged;
         internal static event Action<string> UpdateNotice;
@@ -163,13 +165,14 @@ namespace DesktopNote
 
         private static void RaiseUpdateNotice(string source)
         {
+            if (!NoticesEnabled) return;
             Action<string> handler = UpdateNotice;
             if (handler == null) return;
             string message;
             if (!string.IsNullOrEmpty(source)) {
                 string update = "";
                 lock (Sync) { update = lastUpdateText; }
-                message = "汇率已更新" + Environment.NewLine
+                message = "全球汇率已更新" + Environment.NewLine
                         + "接口：" + SourceDisplayName(source) + Environment.NewLine
                         + "更新：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
                 if (!string.IsNullOrEmpty(update)) message += Environment.NewLine + "数据时间：" + update;

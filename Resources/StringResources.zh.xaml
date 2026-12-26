@@ -14,8 +14,8 @@
     <sys:String x:Key="label_formula_refs">引用数值</sys:String>
     <sys:String x:Key="label_formula_result">结果</sys:String>
     <sys:String x:Key="label_formula_vars">汇率变量</sys:String>
-    <sys:String x:Key="label_formula_hint">直接在便签正文写汇率，例如：奶=220 、 U=6（可用、或空格分隔多个）。正文中“121500 usdt 82”这样的行会自动按 usdt 前的金额÷全部正文汇率 重算 usdt 后的数值，改汇率立即生效。正文里每个数字都像 Excel 单元格一样有地址（段落行号 + 行内数字序号，如 A1、B2），双击任意数字（或选中数字按 Ctrl+Shift+=）会在便签底部打开公式栏，直接点便签里的其他数字即可插入地址，如 =B2/奶 或 =B2*C1+0.5。被引用的数字或汇率变化时，所有相关公式自动重算。汇率变量也可以用实时汇率币种代码，如 USD、EUR、CNY、GBP、JPY、HKD 等（每天 00:30、08:30、16:30 及启动时自动更新，更新时右下角弹出小框提示实际使用的接口），例如 =570*EUR。公式里还支持类 Excel 的币种换算：=A1 EUR兑 USA（把 A1 从 EUR 换算为 USA/USD，也支持 570 EUR兑 USA、570 美元兑人民币、链式 A EUR兑 USA兑 EUR）。汇率每天 00:30、08:30、16:30 及启动时从游盛186 自动刷新（每次更新右下角弹出小框提示实际使用的接口），游盛接口失效时自动改用 Google 实时搜索/Google Finance（再不可用时用开放汇率接口兜底）。正文里写“570EUR兑 USA”或“570EUR兑 USD”，会自动换算并在后面显示美元结果（EUR/USD/CNY 或 USA/UK/EU 这类写法都支持）。此处为额外汇率变量，正文同名优先。</sys:String>
-    <sys:String x:Key="tooltip_formula">公式/汇率 (Ctrl + Shift + =)</sys:String>
+    <sys:String x:Key="label_formula_hint">直接在便签正文写汇率，例如：奶=220 、 U=6（可用、或空格分隔多个）。正文中“121500 usdt 82”这样的行会自动按 usdt 前的金额÷全部正文汇率 重算 usdt 后的数值，改汇率立即生效。正文里每个数字都像 Excel 单元格一样有地址（段落行号 + 行内数字序号，如 A1、B2），双击任意数字（或选中数字后按 Ctrl+Alt+鼠标左键）会在便签底部打开公式栏，直接点便签里的其他数字即可插入地址，如 =B2/奶 或 =B2*C1+0.5。被引用的数字或汇率变化时，所有相关公式自动重算。汇率变量也可以用实时汇率币种代码，如 USD、EUR、CNY、GBP、JPY、HKD 等（每天 00:30、08:30、16:30 及启动时自动更新，更新时右下角弹出小框提示实际使用的接口），例如 =570*EUR。公式里还支持类 Excel 的币种换算：=A1 EUR兑 USA（把 A1 从 EUR 换算为 USA/USD，也支持 570 EUR兑 USA、570 美元兑人民币、链式 A EUR兑 USA兑 EUR）。汇率每天 00:30、08:30、16:30 及启动时从游盛186 自动刷新（每次更新右下角弹出小框提示实际使用的接口），游盛接口失效时自动改用 Google 实时搜索/Google Finance（再不可用时用开放汇率接口兜底）。正文里写“570EUR兑 USA”或“570EUR兑 USD”，会自动换算并在后面显示美元结果（EUR/USD/CNY 或 USA/UK/EU 这类写法都支持）。此处为额外汇率变量，正文同名优先。</sys:String>
+    <sys:String x:Key="tooltip_formula">公式/汇率 (Ctrl + Alt + 鼠标左键)</sys:String>
     <sys:String x:Key="hint_inline_formula">点便签里的数字插入地址，点汇率名插入变量；支持 USD/EUR/CNY 等实时币种（游盛186，失效自动用 Google/开放汇率），可写 A1 EUR兑 USA；Enter 确定，Esc 取消</sys:String>
     <sys:String x:Key="button_formula_apply">应用并重算</sys:String>
     <sys:String x:Key="button_formula_insert">插入</sys:String>
@@ -38,6 +38,8 @@
     <sys:String x:Key="menu_reset_formats">重置格式</sys:String>
     <sys:String x:Key="menu_reset_settings">重置设置</sys:String>
     <sys:String x:Key="menu_reset_positions">重置位置</sys:String>
+    <sys:String x:Key="menu_rate_notice_off">关闭全球汇率更新提示</sys:String>
+    <sys:String x:Key="menu_rate_notice_on">开启全球汇率更新提示</sys:String>
     <sys:String x:Key="msgbox_about">软件版本：{0}.
 编辑功能可通过快捷键或者菜单访问。
 使用Ctrl + 鼠标滚轮来更改文字大小。

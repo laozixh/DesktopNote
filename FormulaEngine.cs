@@ -136,7 +136,15 @@ namespace DesktopNote
                     int start = index;
                     while (index < text.Length && !char.IsWhiteSpace(text[index]) && text[index] != '!') index++;
                     if (index < text.Length && text[index] == '!') index++;
-                    return new Token { Kind = TokKind.Error, Text = text.Substring(start, index - start) };
+                    string errorText = text.Substring(start, index - start);
+                    // "#REF!(A1)*2": keep the broken original address inside the #REF! token so it
+                    // does not become a live reference again when A1 is re-filled.
+                    if (string.Equals(errorText, "#REF!", StringComparison.OrdinalIgnoreCase) &&
+                        index < text.Length && text[index] == '(') {
+                        int close = text.IndexOf(')', index + 1);
+                        if (close > index + 1) index = close + 1;
+                    }
+                    return new Token { Kind = TokKind.Error, Text = errorText };
                 }
                 index++;
                 switch (c) {

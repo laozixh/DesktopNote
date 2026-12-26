@@ -410,10 +410,27 @@ namespace DesktopNote
             @"(?<![A-Za-z0-9_])[A-Za-z]{1,3}\d+(?![A-Za-z0-9_])",
             RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+        // A deleted reference is kept as "#REF!(A1)" so it can be restored automatically
+        // once the original cell gets a value again.
+        private static readonly Regex BrokenRefPlaceholderRegex = new Regex(
+            @"#REF!\(([A-Za-z]{1,3}\d+)\)",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        private static readonly Regex AddressOrBrokenRefRegex = new Regex(
+            @"#REF!\([A-Za-z]{1,3}\d+\)|(?<![A-Za-z0-9_])[A-Za-z]{1,3}\d+(?![A-Za-z0-9_])",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        // Formula text with "#REF!(A1)" placeholders neutralised, for dependency/self-reference scans.
+        private static string ActiveFormulaText(string formula)
+        {
+            if (string.IsNullOrEmpty(formula)) return "";
+            return BrokenRefPlaceholderRegex.Replace(formula, "0");
+        }
+
         internal static bool FormulaReferencesAddress(string formula, string address)
         {
             if (string.IsNullOrEmpty(formula) || string.IsNullOrEmpty(address)) return false;
-            foreach (Match m in AddressRefRegex.Matches(formula))
+            foreach (Match m in AddressRefRegex.Matches(ActiveFormulaText(formula)))
                 if (string.Equals(m.Value, address, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
@@ -617,7 +634,11 @@ namespace DesktopNote
                 Dictionary<string, CellToken> initialByAddress;
                 List<RunCellInfo> initialRunCells;
                 BuildDocumentModel(doc, out initialTokens, out initialByAddress, out initialRunCells);
-                if (RemapReferences(win, initialTokens, initialRunCells))
+                if (RemapReferences(win, initialTokens, initialRunCells)) {
+                    changed = true;
+                    BuildDocumentModel(doc, out initialTokens, out initialByAddress, out initialRunCells);
+                }
+                if (RestoreBrokenReferences(initialTokens, initialRunCells))
                     changed = true;
                 for (int pass = 0; pass < 30; pass++) {
                     bool passChanged = false;
@@ -692,13 +713,44 @@ namespace DesktopNote
         private static string RewriteFormulaRefs(string formula, Dictionary<string, string> map, HashSet<string> removed)
         {
             if (string.IsNullOrEmpty(formula)) return formula;
-            return AddressRefRegex.Replace(formula, delegate(Match m) {
+            return AddressOrBrokenRefRegex.Replace(formula, delegate(Match m) {
+                // keep an existing placeholder untouched (its original address is still preserved)
+                if (formula[m.Index] == '#') return m.Value;
                 string id = m.Value;
-                if (removed.Contains(id)) return "#REF!";
+                if (removed.Contains(id)) return "#REF!(" + id + ")";
                 string rep;
                 if (map.TryGetValue(id, out rep)) return rep;
                 return id;
             });
+        }
+
+        private static bool RestoreBrokenReferences(List<CellToken> tokens, List<RunCellInfo> runCells)
+        {
+            var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (CellToken t in tokens)
+                if (t.Address != null && (t.HasValue || t.CellIndex >= 0)) existing.Add(t.Address);
+            if (existing.Count == 0) return false;
+
+            var rewrites = new Dictionary<Run, Dictionary<int, string>>();
+            foreach (RunCellInfo rc in runCells) {
+                if (rc.Run == null || rc.CellIndex < 0) continue;
+                string formula = rc.Cell.Formula ?? "";
+                if (formula.IndexOf("#REF!", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                string ownAddress = rc.Token != null ? rc.Token.Address : null;
+                string restored = BrokenRefPlaceholderRegex.Replace(formula, delegate(Match m) {
+                    string addr = m.Groups[1].Value;
+                    if (string.Equals(addr, ownAddress, StringComparison.OrdinalIgnoreCase)) return m.Value;
+                    return existing.Contains(addr) ? addr : m.Value;
+                });
+                if (string.Equals(restored, formula, StringComparison.Ordinal)) continue;
+                Dictionary<int, string> byRun;
+                if (!rewrites.TryGetValue(rc.Run, out byRun)) {
+                    byRun = new Dictionary<int, string>();
+                    rewrites[rc.Run] = byRun;
+                }
+                byRun[rc.CellIndex] = restored;
+            }
+            return ApplyFormulaRewrites(rewrites);
         }
 
         private static bool RemapReferences(MainWindow win, List<CellToken> tokens, List<RunCellInfo> runCells)
@@ -764,7 +816,12 @@ namespace DesktopNote
                 byRun[nt.CellIndex] = rewritten;
             }
             if (rewrites.Count == 0) return false;
+            return ApplyFormulaRewrites(rewrites);
+        }
 
+        private static bool ApplyFormulaRewrites(Dictionary<Run, Dictionary<int, string>> rewrites)
+        {
+            if (rewrites == null || rewrites.Count == 0) return false;
             bool changed = false;
             foreach (KeyValuePair<Run, Dictionary<int, string>> kv in rewrites) {
                 Run run = kv.Key;
@@ -808,7 +865,7 @@ namespace DesktopNote
             var deps = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             foreach (KeyValuePair<string, RunCellInfo> kv in nodes) {
                 var list = new List<string>();
-                string formula = kv.Value.Cell.Formula ?? "";
+                string formula = ActiveFormulaText(kv.Value.Cell.Formula ?? "");
                 foreach (Match m in AddressRefRegex.Matches(formula)) {
                     string id = m.Value;
                     if (nodes.ContainsKey(id)) list.Add(id);
@@ -833,7 +890,7 @@ namespace DesktopNote
                 }
                 else {
                     string propagated = null;
-                    foreach (Match m in AddressRefRegex.Matches(formula)) {
+                    foreach (Match m in AddressRefRegex.Matches(ActiveFormulaText(formula))) {
                         string id = m.Value;
                         if (string.Equals(id, addr, StringComparison.OrdinalIgnoreCase)) {
                             propagated = "#CIRC!";

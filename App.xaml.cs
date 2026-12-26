@@ -113,6 +113,7 @@ namespace DesktopNote
             Res = Current.Resources;
 
             //live currency rates (yousheng186): formula variables and "570EUR兑 USA" conversion
+            RateFeed.NoticesEnabled = Properties.Settings.Default.RateNoticeEnabled;
             RateFeed.RatesChanged += OnRatesChanged;
             RateFeed.UpdateNotice += RateNotice.Show;
             RateFeed.Initialize(Path.Combine(AppRootDir, "rates_cache.json"));
