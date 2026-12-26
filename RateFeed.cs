@@ -14,7 +14,7 @@ namespace DesktopNote
     /// <summary>
     /// Live exchange rates from yousheng186 (https://m186.yousheng186.com/packageTools/rate/index).
     /// Values are USD per 1 unit of the currency, so a formula like =570*EUR gives USD.
-    /// The feed refreshes every 30 minutes and also caches the last good response on disk.
+    /// The feed refreshes every day at 00:30, 08:30 and 16:30 and caches the last good response on disk.
     /// </summary>
     internal static class RateFeed
     {
@@ -32,6 +32,13 @@ namespace DesktopNote
         private static string lastSource = "";
 
         internal static event Action RatesChanged;
+        internal static event Action<string> UpdateNotice;
+
+        private static readonly TimeSpan[] RefreshTimes = {
+            new TimeSpan(0, 30, 0),
+            new TimeSpan(8, 30, 0),
+            new TimeSpan(16, 30, 0),
+        };
 
         internal static bool HasRates
         {
@@ -111,9 +118,69 @@ namespace DesktopNote
             cachePath = path;
             LoadCache();
             if (timer == null) {
-                timer = new Timer(delegate { RefreshAsync(); }, null, 15000, 30 * 60 * 1000);
+                timer = new Timer(delegate { OnScheduledRefresh(); }, null, Timeout.Infinite, Timeout.Infinite);
             }
+            // Refresh once at startup, then follow the fixed daily schedule: 00:30, 08:30 and 16:30.
+            ScheduleNextRefresh();
             RefreshAsync();
+        }
+
+        /// <summary>Returns the first refresh time strictly after <paramref name="now"/>.</summary>
+        internal static DateTime ComputeNextRefresh(DateTime now)
+        {
+            for (int i = 0; i < RefreshTimes.Length; i++) {
+                DateTime candidate = now.Date.Add(RefreshTimes[i]);
+                if (candidate > now) return candidate;
+            }
+            return now.Date.AddDays(1).Add(RefreshTimes[0]);
+        }
+
+        private static void ScheduleNextRefresh()
+        {
+            if (timer == null) return;
+            DateTime now = DateTime.Now;
+            DateTime next = ComputeNextRefresh(now);
+            double ms = (next - now).TotalMilliseconds;
+            if (ms < 1000) ms = 1000;
+            if (ms > int.MaxValue) ms = int.MaxValue;
+            timer.Change((int)ms, Timeout.Infinite);
+        }
+
+        private static void OnScheduledRefresh()
+        {
+            try { RefreshAsync(); }
+            finally { ScheduleNextRefresh(); }
+        }
+
+        internal static string SourceDisplayName(string source)
+        {
+            if (string.Equals(source, "yousheng186", StringComparison.OrdinalIgnoreCase)) return "游盛186（主接口）";
+            if (string.Equals(source, "google", StringComparison.OrdinalIgnoreCase)) return "Google 实时搜索 / Google Finance（备用）";
+            if (string.Equals(source, "open-er-api", StringComparison.OrdinalIgnoreCase)) return "open.er-api.com（备用）";
+            if (string.Equals(source, "cache", StringComparison.OrdinalIgnoreCase)) return "本地缓存";
+            return source ?? "";
+        }
+
+        private static void RaiseUpdateNotice(string source)
+        {
+            Action<string> handler = UpdateNotice;
+            if (handler == null) return;
+            string message;
+            if (!string.IsNullOrEmpty(source)) {
+                string update = "";
+                lock (Sync) { update = lastUpdateText; }
+                message = "汇率已更新" + Environment.NewLine
+                        + "接口：" + SourceDisplayName(source) + Environment.NewLine
+                        + "更新：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+                if (!string.IsNullOrEmpty(update)) message += Environment.NewLine + "数据时间：" + update;
+            }
+            else {
+                string err = "";
+                lock (Sync) { err = lastError; }
+                message = "汇率更新失败（游盛186、Google、open.er-api.com 均未成功）";
+                if (!string.IsNullOrEmpty(err)) message += Environment.NewLine + err;
+            }
+            try { handler(message); } catch { }
         }
 
         internal static void RefreshAsync()
@@ -145,7 +212,10 @@ namespace DesktopNote
             string primaryError;
             try {
                 string json = DownloadString(ApiUrl, 15000, "DesktopNote/1.0");
-                if (ParseResponseInternal(json, true, "yousheng186")) return;
+                if (ParseResponseInternal(json, true, "yousheng186")) {
+                    RaiseUpdateNotice("yousheng186");
+                    return;
+                }
                 lock (Sync) { primaryError = lastError; }
             }
             catch (Exception ex) {
@@ -154,15 +224,22 @@ namespace DesktopNote
 
             // 游盛186 不可用（接口失效、超时、解析失败）时，回退到 Google 实时搜索/Google Finance 汇率
             string googleError;
-            if (TryFetchGoogle(out googleError)) return;
+            if (TryFetchGoogle(out googleError)) {
+                RaiseUpdateNotice("google");
+                return;
+            }
 
             // Google 也被拦截时，用开放汇率接口作最后兜底（拿不到的币种沿用缓存）
             string openErError;
-            if (TryFetchOpenErApi(out openErError)) return;
+            if (TryFetchOpenErApi(out openErError)) {
+                RaiseUpdateNotice("open-er-api");
+                return;
+            }
 
             lock (Sync) {
                 lastError = "游盛186: " + primaryError + "；Google: " + googleError + "；开放汇率: " + openErError;
             }
+            RaiseUpdateNotice(null);
         }
 
         private static bool TryFetchOpenErApi(out string error)

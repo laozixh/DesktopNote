@@ -94,6 +94,7 @@
     <Compile Include="Setting.cs" />
     <Compile Include="FormulaEngine.cs" />
     <Compile Include="RateFeed.cs" />
+    <Compile Include="RateNotice.cs" />
     <Compile Include="FormulaCodec.cs" />
     <Compile Include="FormulaManager.cs" />
     <Compile Include="FormulaInputGuard.cs" />

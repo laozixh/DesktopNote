@@ -34,7 +34,6 @@
                      GotKeyboardFocus="RTB_Main_GotKeyboardFocus" AllowDrop="True"
                      PreviewDragOver="RTB_Main_PreviewDrag" PreviewDrop="RTB_Main_PreviewDrop"
                      ContextMenuOpening="RTB_Main_ContextMenuOpening" PreviewMouseDown="RTB_Main_PreviewMouseDown"
-                     PreviewMouseDoubleClick="RTB_Main_PreviewMouseDoubleClick"
                      SelectionChanged="RTB_Main_SelectionChanged" PreviewTextInput="RTB_Main_PreviewTextInput"
                      ToolTip=" " ToolTipOpening="RTB_Main_ToolTipOpening">
             <!--<wtk:RichTextBoxFormatBarManager.FormatBar>

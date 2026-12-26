@@ -626,17 +626,10 @@ namespace DesktopNote
             SaveCountDown = SaveCountDownValue;
         }
 
-        private void RTB_Main_PreviewMouseDoubleClick(object sender, MouseButtonEventArgs e)
+        private void HandleMouseDoubleClick(TextPointer pos)
         {
-            if (e.ChangedButton != MouseButton.Left) return;
-            if (IsInlineFormulaOpen) {
-                e.Handled = true;
-                return;
-            }
-            TextPointer pos = RTB_Main.GetPositionFromPoint(e.GetPosition(RTB_Main), true);
             if (pos == null) return;
             if (!CurrentSetting.DoubleClickEdit) {
-                e.Handled = true;
                 SelectSpaceDelimited(pos);
                 return;
             }
@@ -645,7 +638,6 @@ namespace DesktopNote
             int cellIndex;
             string formula;
             if (FormulaManager.FindFormulaCellAtPosition(pos, out run, out cellIndex, out formula)) {
-                e.Handled = true;
                 BeginInlineFormula(run, cellIndex, null, null, null);
                 return;
             }
@@ -654,17 +646,14 @@ namespace DesktopNote
             string amount;
             string resultText;
             if (FormulaManager.TryGetUsdtValueAtPosition(pos, out start, out end, out amount, out resultText)) {
-                e.Handled = true;
                 BeginInlineFormula(null, -1, new TextRange(start, end), amount, resultText);
                 return;
             }
             if (FormulaManager.TryGetNumberAtPosition(pos, out start, out end, out resultText)) {
-                e.Handled = true;
                 BeginInlineFormula(null, -1, new TextRange(start, end), resultText, resultText);
                 return;
             }
             // not a number: select the whitespace-delimited chunk instead of a single word
-            e.Handled = true;
             SelectSpaceDelimited(pos);
         }
 
@@ -684,6 +673,9 @@ namespace DesktopNote
         private void SelectSpaceDelimited(TextPointer pos)
         {
             if (pos == null) return;
+            // Fast path: the common case is a chunk fully contained in the clicked Run; avoid
+            // building a paragraph-wide TextRange and scanning the whole paragraph on every click.
+            if (TrySelectSpaceDelimitedInRun(pos)) return;
             Paragraph paragraph = pos.Paragraph;
             if (paragraph == null) {
                 RTB_Main.Selection.Select(pos, pos);
@@ -713,6 +705,74 @@ namespace DesktopNote
             TextPointer start = GetParagraphPointerAtRawOffset(paragraph, rStart);
             TextPointer end = GetParagraphPointerAtRawOffset(paragraph, rEnd);
             RTB_Main.Selection.Select(start ?? paragraph.ContentStart, end ?? paragraph.ContentEnd);
+        }
+
+        private bool TrySelectSpaceDelimitedInRun(TextPointer pos)
+        {
+            Run run = pos.Parent as Run;
+            if (run == null) return false;
+            string raw = run.Text ?? "";
+            int rawOffset;
+            try { rawOffset = new TextRange(run.ContentStart, pos).Text.Length; }
+            catch (ArgumentException) { return false; }
+            if (rawOffset < 0 || rawOffset > raw.Length) return false;
+            List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(raw);
+            string visible = FormulaCodec.StripHidden(raw);
+            int visOffset = RawToVisibleOffset(cells, rawOffset, visible.Length);
+            int vStart = visOffset;
+            while (vStart > 0 && !char.IsWhiteSpace(visible[vStart - 1])) vStart--;
+            int vEnd = visOffset;
+            while (vEnd < visible.Length && !char.IsWhiteSpace(visible[vEnd])) vEnd++;
+            // If the chunk reaches a Run edge it may continue in an adjacent Run; let the
+            // paragraph-level path handle that rare case.
+            bool leftComplete = vStart > 0 || !HasNonWhitespaceBefore(run);
+            bool rightComplete = vEnd < visible.Length || !HasNonWhitespaceAfter(run);
+            if (!leftComplete || !rightComplete) return false;
+            int rStart = VisibleToRawOffset(cells, vStart, raw.Length);
+            int rEnd = VisibleToRawOffset(cells, vEnd, raw.Length);
+            TextPointer start, end;
+            try {
+                start = run.ContentStart.GetPositionAtOffset(rStart, LogicalDirection.Forward);
+                end = run.ContentStart.GetPositionAtOffset(rEnd, LogicalDirection.Forward);
+            }
+            catch (ArgumentException) { return false; }
+            if (start == null || end == null) return false;
+            RTB_Main.Selection.Select(start, end);
+            return true;
+        }
+
+        private static bool HasNonWhitespaceBefore(Run run)
+        {
+            InlineCollection siblings = run.SiblingInlines;
+            if (siblings == null) return true;
+            Inline previous = null;
+            foreach (Inline inline in siblings) {
+                if (ReferenceEquals(inline, run)) break;
+                previous = inline;
+            }
+            if (previous == null) return false;
+            Run prevRun = previous as Run;
+            if (prevRun == null) return true;
+            string text = FormulaCodec.StripHidden(prevRun.Text ?? "");
+            return text.Length > 0 && !char.IsWhiteSpace(text[text.Length - 1]);
+        }
+
+        private static bool HasNonWhitespaceAfter(Run run)
+        {
+            InlineCollection siblings = run.SiblingInlines;
+            if (siblings == null) return true;
+            bool found = false;
+            Inline next = null;
+            foreach (Inline inline in siblings) {
+                if (found) { next = inline; break; }
+                if (ReferenceEquals(inline, run)) found = true;
+            }
+            if (!found) return true;
+            if (next == null) return false;
+            Run nextRun = next as Run;
+            if (nextRun == null) return true;
+            string text = FormulaCodec.StripHidden(nextRun.Text ?? "");
+            return text.Length > 0 && !char.IsWhiteSpace(text[0]);
         }
 
         // paragraph.ContentStart.GetPositionAtOffset counts inline element boundaries as symbols,
@@ -909,6 +969,15 @@ namespace DesktopNote
                 }
                 else {
                     e.Handled = true;
+                }
+            }
+            else if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2) {
+                // Handle double-click on the second mouse-down, before RichTextBox's built-in word
+                // selection runs over the zero-width formula encoding (which made it feel sluggish).
+                TextPointer pos = RTB_Main.GetPositionFromPoint(e.GetPosition(RTB_Main), true);
+                if (pos != null) {
+                    e.Handled = true;
+                    HandleMouseDoubleClick(pos);
                 }
             }
         }
