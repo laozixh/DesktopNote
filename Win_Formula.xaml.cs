@@ -222,6 +222,10 @@ namespace DesktopNote
                 SetStatus(string.Format(Str("status_formula_var_invalid"), badLine));
                 return;
             }
+            var mergedVars = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            RateFeed.AddToVariables(mergedVars);
+            foreach (KeyValuePair<string, double> kv in vars) mergedVars[kv.Key] = kv.Value;
+            vars = mergedVars;
             Dictionary<string, double> noteVars = FormulaCodec.ParseTextVariables(FormulaManager.GetNoteText(MainWin));
             foreach (KeyValuePair<string, double> kv in noteVars) vars[kv.Key] = kv.Value;
             Dictionary<string, double> cellVars = FormulaManager.GetCellVariables(MainWin);

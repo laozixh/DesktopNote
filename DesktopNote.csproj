@@ -93,6 +93,7 @@
     <Compile Include="Helpers.cs" />
     <Compile Include="Setting.cs" />
     <Compile Include="FormulaEngine.cs" />
+    <Compile Include="RateFeed.cs" />
     <Compile Include="FormulaCodec.cs" />
     <Compile Include="FormulaManager.cs" />
     <Compile Include="Win_Formula.xaml.cs">

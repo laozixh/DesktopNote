@@ -112,12 +112,27 @@ namespace DesktopNote
             }
             Res = Current.Resources;
 
+            //live currency rates (yousheng186): formula variables and "570EUR兑 USA" conversion
+            RateFeed.RatesChanged += OnRatesChanged;
+            RateFeed.Initialize(Path.Combine(AppRootDir, "rates_cache.json"));
+
             //load notes
             foreach (var path in Setting.NoteList.Cast<string>().ToArray()) {
                 Helpers.OpenNote(path)?.Show();
             }
 
             if (MainWindows.Count == 0) Helpers.NewNote();
+        }
+
+        private static void OnRatesChanged()
+        {
+            Application app = Application.Current;
+            if (app == null) return;
+            app.Dispatcher.BeginInvoke(new Action(delegate {
+                foreach (MainWindow win in MainWindows.ToArray()) {
+                    if (FormulaManager.Recalculate(win)) win.TriggerAutoSave();
+                }
+            }));
         }
 
         public async static void Quit()

@@ -96,6 +96,7 @@ namespace DesktopNote
         internal static Dictionary<string, double> GetEditorVariables(MainWindow win, string editorVariables)
         {
             var vars = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            RateFeed.AddToVariables(vars);
             Dictionary<string, double> fromEditor;
             string bad;
             if (FormulaCodec.TryParseVariables(editorVariables, out fromEditor, out bad)) {
@@ -114,6 +115,7 @@ namespace DesktopNote
         internal static Dictionary<string, double> CombineVariables(string noteText, string settingVariables)
         {
             var vars = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            RateFeed.AddToVariables(vars);
             Dictionary<string, double> fromSettings;
             string bad;
             if (FormulaCodec.TryParseVariables(settingVariables, out fromSettings, out bad)) {
@@ -605,6 +607,10 @@ namespace DesktopNote
                         passChanged = true;
                         BuildDocumentModel(doc, out tokens, out byAddress, out runCells);
                     }
+                    if (ApplyCurrencyAutoToDocument(doc, rateVars)) {
+                        passChanged = true;
+                        BuildDocumentModel(doc, out tokens, out byAddress, out runCells);
+                    }
                     if (runCells.Count > 0)
                         passChanged |= EvaluateFormulaCells(tokens, byAddress, runCells, rateVars);
 
@@ -834,6 +840,37 @@ namespace DesktopNote
                     ed.Run.Text = raw.Substring(0, ed.ActualStart) + ed.NewText + raw.Substring(ed.ActualEnd);
                     changed = true;
                 }
+            }
+            return changed;
+        }
+
+        private static bool ApplyCurrencyAutoToDocument(FlowDocument doc, IDictionary<string, double> variables)
+        {
+            bool changed = false;
+            List<Paragraph> paragraphs = CollectParagraphs(doc);
+            for (int pi = 0; pi < paragraphs.Count; pi++) {
+                Paragraph p = paragraphs[pi];
+                var runs = new List<Run>();
+                CollectInlines(p.Inlines, runs);
+                var sb = new StringBuilder();
+                bool hasCell = false;
+                foreach (Run r in runs) {
+                    string t = r.Text ?? "";
+                    if (t.IndexOf(FormulaCodec.Mark) >= 0) hasCell = true;
+                    sb.Append(FormulaCodec.StripHidden(t));
+                }
+                string visible = sb.ToString();
+                if (visible.IndexOf('兑') < 0) continue;
+                string updated = RateFeed.ApplyCurrencyConversion(visible, variables);
+                if (string.Equals(visible, updated, StringComparison.Ordinal)) continue;
+                if (hasCell) continue;
+                if (runs.Count == 1) {
+                    runs[0].Text = updated;
+                }
+                else {
+                    new TextRange(p.ContentStart, p.ContentEnd).Text = updated;
+                }
+                changed = true;
             }
             return changed;
         }
