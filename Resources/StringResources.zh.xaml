@@ -11,7 +11,7 @@
     <sys:String x:Key="label_formula">公式</sys:String>
     <sys:String x:Key="label_formula_result">结果</sys:String>
     <sys:String x:Key="label_formula_vars">汇率变量</sys:String>
-    <sys:String x:Key="label_formula_hint">也可直接在便签正文写：名称=数值（每行一个，如 NGN_PER_CNY=221.5），改文本后下方公式会自动重算；此处为额外汇率变量（正文同名优先）。</sys:String>
+    <sys:String x:Key="label_formula_hint">直接在便签正文写汇率，例如：奶=220 、 U=6（可用、或空格分隔多个）。正文中“121500 usdt 82”这样的行会自动按 usdt 前的金额÷全部正文汇率 重算 usdt 后的数值，改汇率立即生效。此处为额外汇率变量，正文同名优先。</sys:String>
     <sys:String x:Key="tooltip_formula">公式/汇率 (Ctrl + Shift + =)</sys:String>
     <sys:String x:Key="button_formula_apply">应用并重算</sys:String>
     <sys:String x:Key="button_formula_insert">插入</sys:String>

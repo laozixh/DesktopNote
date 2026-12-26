@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace DesktopNote
 {
@@ -147,8 +148,9 @@ namespace DesktopNote
 
         /// <summary>
         /// Extract rate variables defined directly inside the note text.
-        /// A line of the form NAME=number (or NAME＝number) becomes a variable;
-        /// every other line is ignored, so ordinary note text never invalidates formulas.
+        /// A line made only of NAME=number definitions (e.g. "奶=220 、 U=6") becomes
+        /// variables; every other line is ignored, so ordinary note text never
+        /// invalidates formulas.
         /// </summary>
         internal static Dictionary<string, double> ParseTextVariables(string text)
         {
@@ -158,18 +160,43 @@ namespace DesktopNote
             foreach (string raw in lines) {
                 string line = raw.Trim();
                 if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal)) continue;
-                line = line.Replace('＝', '=');
-                int eq = line.IndexOf('=');
-                if (eq <= 0) continue;
-                string name = line.Substring(0, eq).Trim();
-                string val = line.Substring(eq + 1).Trim();
-                if (!IsValidName(name)) continue;
-                double d;
-                if (!double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out d) &&
-                    !double.TryParse(val, NumberStyles.Float, CultureInfo.CurrentCulture, out d)) continue;
-                variables[name] = d;
+                MatchCollection matches = VariableDefRegex.Matches(line);
+                if (matches.Count == 0) continue;
+                int cursor = 0;
+                bool ok = true;
+                var parsed = new List<KeyValuePair<string, double>>();
+                foreach (Match m in matches) {
+                    if (!IsOnlySeparators(line.Substring(cursor, m.Index - cursor))) { ok = false; break; }
+                    string name = m.Groups[1].Value;
+                    string val = m.Groups[2].Value;
+                    double d;
+                    if (!IsValidName(name) ||
+                        (!double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out d) &&
+                         !double.TryParse(val, NumberStyles.Float, CultureInfo.CurrentCulture, out d))) {
+                        ok = false;
+                        break;
+                    }
+                    parsed.Add(new KeyValuePair<string, double>(name, d));
+                    cursor = m.Index + m.Length;
+                }
+                if (!ok || !IsOnlySeparators(line.Substring(cursor))) continue;
+                foreach (KeyValuePair<string, double> kv in parsed) variables[kv.Key] = kv.Value;
             }
             return variables;
+        }
+
+        private static readonly Regex VariableDefRegex = new Regex(
+            @"([\p{L}_][\p{L}\p{N}_]*)\s*[=＝]\s*([^\s、，,;=＝]+)",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        private static bool IsOnlySeparators(string s)
+        {
+            for (int i = 0; i < s.Length; i++) {
+                char c = s[i];
+                if (char.IsWhiteSpace(c) || c == '、' || c == '，' || c == ',' || c == ';') continue;
+                return false;
+            }
+            return true;
         }
     }
 }

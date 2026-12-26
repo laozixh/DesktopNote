@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -144,23 +146,112 @@ namespace DesktopNote
             recalculating = true;
             try {
                 Dictionary<string, double> vars = GetVariables(win);
+                Dictionary<string, double> noteVars = FormulaCodec.ParseTextVariables(GetNoteText(win));
                 bool changed = false;
+                if (noteVars.Count > 0)
+                    changed |= ApplyUsdtToParagraphs(win.RTB_Main.Document, noteVars);
                 List<Run> runs = CollectRuns(win.RTB_Main.Document);
                 foreach (Run run in runs) {
-                    List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(run.Text);
-                    if (cells.Count == 0) continue;
-                    string newText = RebuildRunText(run.Text, cells, -1, null, vars, true);
-                    if (!string.Equals(run.Text, newText, StringComparison.Ordinal)) {
-                        run.Text = newText;
+                    string text = run.Text;
+                    string updated = text;
+                    List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(text);
+                    if (cells.Count > 0) {
+                        updated = RebuildRunText(text, cells, -1, null, vars, true);
+                        if (!Equals(run.Foreground, FormulaBrush)) run.Foreground = FormulaBrush;
+                    }
+                    if (noteVars.Count > 0)
+                        updated = ApplyUsdtAuto(updated, noteVars);
+                    if (!string.Equals(text, updated, StringComparison.Ordinal)) {
+                        run.Text = updated;
                         changed = true;
                     }
-                    if (!Equals(run.Foreground, FormulaBrush)) run.Foreground = FormulaBrush;
                 }
                 return changed;
             }
             finally {
                 recalculating = false;
             }
+        }
+
+        /// <summary>
+        /// Handles a price line whose number is split across several Runs inside one
+        /// Paragraph (e.g. the result typed while some formatting differs): rewrite
+        /// the paragraph as plain text so the cross-Run pattern can be recalculated.
+        /// Paragraphs containing formula cells are left untouched here.
+        /// </summary>
+        private static bool ApplyUsdtToParagraphs(FlowDocument doc, IDictionary<string, double> noteVars)
+        {
+            bool changed = false;
+            List<Paragraph> paragraphs = CollectParagraphs(doc);
+            foreach (Paragraph p in paragraphs) {
+                var runs = new List<Run>();
+                CollectInlines(p.Inlines, runs);
+                if (runs.Count < 2) continue;
+                bool hasMark = false;
+                foreach (Run r in runs) {
+                    if (r.Text.IndexOf(FormulaCodec.Mark) >= 0) { hasMark = true; break; }
+                }
+                if (hasMark) continue;
+                string plain = new TextRange(p.ContentStart, p.ContentEnd).Text;
+                if (plain.IndexOf("usdt", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                string updated = ApplyUsdtAuto(plain, noteVars);
+                if (string.Equals(plain, updated, StringComparison.Ordinal)) continue;
+                new TextRange(p.ContentStart, p.ContentEnd).Text = updated;
+                changed = true;
+            }
+            return changed;
+        }
+
+        private static List<Paragraph> CollectParagraphs(FlowDocument doc)
+        {
+            var result = new List<Paragraph>();
+            CollectBlocks(doc.Blocks, result);
+            return result;
+        }
+
+        private static void CollectBlocks(BlockCollection blocks, List<Paragraph> paragraphs)
+        {
+            foreach (Block block in blocks) {
+                Paragraph p = block as Paragraph;
+                if (p != null) { paragraphs.Add(p); continue; }
+                List list = block as List;
+                if (list != null) {
+                    foreach (ListItem item in list.ListItems) CollectBlocks(item.Blocks, paragraphs);
+                    continue;
+                }
+                Section section = block as Section;
+                if (section != null) CollectBlocks(section.Blocks, paragraphs);
+            }
+        }
+
+        private static readonly Regex UsdtAutoRegex = new Regex(
+            @"(?<amount>\d[\d,]*(?:\.\d+)?)\s*usdt\s+(?<result>\d[\d,]*(?:\.\d+)?)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// Lines like "121500 usdt 82": the result after "usdt" becomes the amount
+        /// before it divided by every rate variable typed directly in the note text.
+        /// This lets daily rate edits update the plain numbers written in the note.
+        /// </summary>
+        internal static string ApplyUsdtAuto(string text, IDictionary<string, double> noteVariables)
+        {
+            if (string.IsNullOrEmpty(text) || noteVariables == null || noteVariables.Count == 0) return text;
+            if (text.IndexOf("usdt", StringComparison.OrdinalIgnoreCase) < 0) return text;
+            return UsdtAutoRegex.Replace(text, delegate(Match m) {
+                double amount;
+                string amountText = m.Groups["amount"].Value.Replace(",", "");
+                if (!double.TryParse(amountText, NumberStyles.Float, CultureInfo.InvariantCulture, out amount))
+                    return m.Value;
+                double v = amount;
+                foreach (double rate in noteVariables.Values) {
+                    if (rate == 0) return m.Value;
+                    v /= rate;
+                }
+                if (double.IsNaN(v) || double.IsInfinity(v)) return m.Value;
+                v = Math.Round(v, 2, MidpointRounding.AwayFromZero);
+                string head = m.Value.Substring(0, m.Groups["result"].Index - m.Index);
+                return head + FormulaEngine.FormatNumber(v);
+            });
         }
 
         internal static string RebuildRunText(string text, List<FormulaCodec.FormulaCell> cells,

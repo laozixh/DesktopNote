@@ -26,3 +26,8 @@ If you really like it [![PayPal](https://img.shields.io/badge/%24-PayPal-blue.sv
 
 ## Requirements
 - Windows desktop with .Net 4.5 or above.
+
+## 公式与自动汇率（本仓库新增）
+- 在便签正文里直接写汇率行，一行可写多个：`奶=220 、 U=6`（用 `、` `,` `;` 或空格分隔）。
+- 正文里 `121500 usdt 82` 这样的行，`usdt` 后面的数值会自动重算为 `usdt` 前金额 ÷ 正文里的全部汇率变量（四舍五入到 2 位小数）；改汇率或改金额后立即刷新并自动保存。
+- 也可以按 `Ctrl+Shift+=` 或点格式栏的 `ƒx` 按钮插入/编辑公式单元格（如 `121500/奶/U`）；双击蓝色公式结果可再次编辑，改汇率后所有公式单元格与 above 行跟随重算。
