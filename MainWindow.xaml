@@ -1,4 +1,4 @@
-﻿<Window x:Name="Win_Main" x:Class="DesktopNote.MainWindow"
+<Window x:Name="Win_Main" x:Class="DesktopNote.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
@@ -29,7 +29,9 @@
                      TextChanged="RTB_Main_TextChanged" PreviewKeyDown="RTB_Main_PreviewKeyDown" PreviewMouseWheel="RTB_Main_PreviewMouseWheel"
                      GotKeyboardFocus="RTB_Main_GotKeyboardFocus" AllowDrop="True"
                      PreviewDragOver="RTB_Main_PreviewDrag" PreviewDrop="RTB_Main_PreviewDrop"
-                     ContextMenuOpening="RTB_Main_ContextMenuOpening" PreviewMouseDown="RTB_Main_PreviewMouseDown">
+                     ContextMenuOpening="RTB_Main_ContextMenuOpening" PreviewMouseDown="RTB_Main_PreviewMouseDown"
+                     PreviewMouseDoubleClick="RTB_Main_PreviewMouseDoubleClick"
+                     ToolTip=" " ToolTipOpening="RTB_Main_ToolTipOpening">
             <!--<wtk:RichTextBoxFormatBarManager.FormatBar>
                 <wtk:RichTextBoxFormatBar/>
             </wtk:RichTextBoxFormatBarManager.FormatBar>-->

@@ -1,4 +1,4 @@
-﻿<l:RoundedWindow
+<l:RoundedWindow
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:l="clr-namespace:DesktopNote"
@@ -150,5 +150,7 @@
             <Button Content="{StaticResource menu_options}" Click="Button_Options_Click" HorizontalAlignment="Stretch"/>
             <Button Content="{StaticResource menu_exit}" Click="Button_Exit_Click" HorizontalAlignment="Stretch"/>
         </UniformGrid>
+        <Button Grid.Column="0" Grid.Row="7" Grid.ColumnSpan="7" Content="ƒx" Click="Formula"
+                ToolTip="{StaticResource tooltip_formula}" HorizontalAlignment="Stretch"/>
     </Grid>
 </l:RoundedWindow>

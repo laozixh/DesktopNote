@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Linq;
@@ -21,6 +21,7 @@ namespace DesktopNote
         public static Win_Format FormatWindow;
         public static Win_Search SearchWindow;
         public static Win_Options OptionsWindow;
+        public static Win_Formula FormulaWindow;
         public static Rect CurrScrnRect;
         //internal const int MaxWindowCount = 2;//need to set this to 4 while debugging if you use live debug toolbar in vs2015.
         public const string MutexString = @"{39622D35-176E-453D-B1FD-E4EC1EAF31DC}";

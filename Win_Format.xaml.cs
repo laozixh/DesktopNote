@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -196,6 +196,12 @@ namespace DesktopNote
             FadeOut();
             var win = new Win_Search(MainWin);
             win.FadeIn();
+        }
+
+        internal void Formula(object sender, RoutedEventArgs e)
+        {
+            FadeOut();
+            FormulaManager.OpenFormulaWindow(MainWin, null, -1);
         }
 
         #endregion

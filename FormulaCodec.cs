@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+
+namespace DesktopNote
+{
+    /// <summary>
+    /// Formula cells are stored as plain (invisibly marked) text inside a Run, so the formula
+    /// travels with the note content across XamlPackage save/load
+    /// (Run.Tag/ToolTip are not persisted by XamlPackage).
+    /// Cell layout: U+2063 + displayed result + U+2063 + bits(UTF-8 formula) + U+2063
+    /// where bits are U+200B (0) / U+200C (1), 8 bits per byte.
+    /// </summary>
+    internal static class FormulaCodec
+    {
+        internal const char Mark = '\u2063';
+        internal const string MarkText = "\u2063";
+        private const char ZeroChar = '\u200B';
+        private const char OneChar = '\u200C';
+
+        internal sealed class FormulaCell
+        {
+            internal int Open;        // index of the opening mark in the run text
+            internal int DisplayEnd;  // index of the middle mark (display is Open+1 .. DisplayEnd-1)
+            internal int End;         // index just after the closing mark
+            internal string Formula;
+            internal string Display;
+        }
+
+        internal static string EncodeCell(string formula, string display)
+        {
+            if (formula == null) formula = "";
+            if (display == null) display = "";
+            display = display.Replace(MarkText, "");
+            byte[] bytes = Encoding.UTF8.GetBytes(formula);
+            var sb = new StringBuilder(bytes.Length * 8 + display.Length + 3);
+            sb.Append(Mark);
+            sb.Append(display);
+            sb.Append(Mark);
+            for (int i = 0; i < bytes.Length; i++) {
+                int b = bytes[i];
+                for (int bit = 7; bit >= 0; bit--)
+                    sb.Append(((b >> bit) & 1) == 1 ? OneChar : ZeroChar);
+            }
+            sb.Append(Mark);
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// Find every formula cell inside a Run text (a Run can contain text typed before,
+        /// between and after multiple cells).
+        /// </summary>
+        internal static List<FormulaCell> FindCells(string text)
+        {
+            var cells = new List<FormulaCell>();
+            if (string.IsNullOrEmpty(text)) return cells;
+            int pos = 0;
+            while (pos < text.Length) {
+                int open = text.IndexOf(Mark, pos);
+                if (open < 0) break;
+                int mid = text.IndexOf(Mark, open + 1);
+                if (mid < 0) break;
+                int close = text.IndexOf(Mark, mid + 1);
+                if (close < 0) break;
+                string bits = text.Substring(mid + 1, close - mid - 1);
+                if (bits.Length == 0 || bits.Length % 8 != 0) {
+                    pos = mid + 1;
+                    continue;
+                }
+                byte[] bytes = new byte[bits.Length / 8];
+                bool valid = true;
+                for (int i = 0; i < bits.Length && valid; i += 8) {
+                    int value = 0;
+                    for (int j = 0; j < 8; j++) {
+                        char c = bits[i + j];
+                        if (c == ZeroChar) value <<= 1;
+                        else if (c == OneChar) value = (value << 1) | 1;
+                        else { valid = false; break; }
+                    }
+                    bytes[i / 8] = (byte)value;
+                }
+                if (!valid) {
+                    pos = mid + 1;
+                    continue;
+                }
+                var cell = new FormulaCell();
+                cell.Open = open;
+                cell.DisplayEnd = mid;
+                cell.End = close + 1;
+                cell.Display = text.Substring(open + 1, mid - open - 1);
+                cell.Formula = Encoding.UTF8.GetString(bytes);
+                cells.Add(cell);
+                pos = close + 1;
+            }
+            return cells;
+        }
+
+        internal static bool ContainsFormula(string text)
+        {
+            return FindCells(text).Count > 0;
+        }
+
+        /// <summary>
+        /// Parse per-note rate variables: one NAME=value per line (or separated by ';').
+        /// Lines starting with '#' are ignored.
+        /// </summary>
+        internal static bool TryParseVariables(string text, out Dictionary<string, double> variables, out string badLine)
+        {
+            variables = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            badLine = null;
+            if (string.IsNullOrWhiteSpace(text)) return true;
+            string[] lines = text.Replace('\r', '\n').Replace(';', '\n').Split('\n');
+            foreach (string raw in lines) {
+                string line = raw.Trim();
+                if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal)) continue;
+                int eq = line.IndexOf('=');
+                if (eq <= 0) {
+                    badLine = raw.Trim();
+                    return false;
+                }
+                string name = line.Substring(0, eq).Trim();
+                string val = line.Substring(eq + 1).Trim();
+                if (!IsValidName(name)) {
+                    badLine = raw.Trim();
+                    return false;
+                }
+                double d;
+                if (!double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out d) &&
+                    !double.TryParse(val, NumberStyles.Float, CultureInfo.CurrentCulture, out d)) {
+                    badLine = raw.Trim();
+                    return false;
+                }
+                variables[name] = d;
+            }
+            return true;
+        }
+
+        internal static bool IsValidName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            if (!(char.IsLetter(name[0]) || name[0] == '_')) return false;
+            for (int i = 1; i < name.Length; i++)
+                if (!(char.IsLetterOrDigit(name[i]) || name[i] == '_')) return false;
+            return true;
+        }
+    }
+}

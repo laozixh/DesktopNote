@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
@@ -183,6 +183,19 @@ namespace DesktopNote
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(PaperColor)));
             }
         }
+
+        private string formula_variables = "";
+        [NoteSetting]
+        internal string FormulaVariables
+        {
+            get => formula_variables;
+            set {
+                string v = value ?? "";
+                if (formula_variables == v) return;
+                formula_variables = v;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FormulaVariables)));
+            }
+        }
         #endregion
 
         /// <summary>
@@ -203,6 +216,7 @@ namespace DesktopNote
                 FontColor = refSetting.FontColor;
                 BackColor = refSetting.BackColor;
                 PaperColor = refSetting.PaperColor;
+                FormulaVariables = refSetting.FormulaVariables;
             }
             else Reset();
         }
@@ -233,6 +247,7 @@ namespace DesktopNote
             FontColor = (Color)ColorConverter.ConvertFromString("#FF000000");
             BackColor = (Color)ColorConverter.ConvertFromString("#00FFFFFF");
             PaperColor = (Color)ColorConverter.ConvertFromString("#FFFFF7C5");
+            FormulaVariables = "";
         }
 
         internal string Serialize()
@@ -271,6 +286,7 @@ namespace DesktopNote
                         info.SetValue(this, ColorConverter.ConvertFromString(ele.Value));
                         break;
                     case nameof(Font):
+                    case nameof(FormulaVariables):
                         info.SetValue(this, ele.Value);
                         break;
                 }

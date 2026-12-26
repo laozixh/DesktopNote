@@ -1,4 +1,4 @@
-﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib"
                     xml:space="preserve">
@@ -8,6 +8,20 @@
     <sys:String x:Key="button_search">Search</sys:String>
     <sys:String x:Key="default_note_text">Notes here.</sys:String>
     <sys:String x:Key="label_search_for">Search for</sys:String>
+    <sys:String x:Key="label_formula">Formula</sys:String>
+    <sys:String x:Key="label_formula_result">Result</sys:String>
+    <sys:String x:Key="label_formula_vars">Rate variables</sys:String>
+    <sys:String x:Key="label_formula_hint">One per line: NAME=value, e.g. NGN_PER_CNY=221.5. Applies to this note only.</sys:String>
+    <sys:String x:Key="tooltip_formula">Formula / Rates (Ctrl + Shift + =)</sys:String>
+    <sys:String x:Key="button_formula_apply">Apply &amp; Recalc</sys:String>
+    <sys:String x:Key="button_formula_insert">Insert</sys:String>
+    <sys:String x:Key="button_formula_update">Update</sys:String>
+    <sys:String x:Key="button_formula_close">Close</sys:String>
+    <sys:String x:Key="status_formula_recalculated">Recalculated with current rates</sys:String>
+    <sys:String x:Key="status_formula_empty">Enter a formula</sys:String>
+    <sys:String x:Key="status_formula_var_invalid">Invalid rate variable: {0}</sys:String>
+    <sys:String x:Key="status_formula_error">Formula error: {0}</sys:String>
+    <sys:String x:Key="formula_tooltip_prefix">Formula: </sys:String>
     <sys:String x:Key="menu_auto_dock">Auto Dock</sys:String>
     <sys:String x:Key="menu_auto_start">Auto Start</sys:String>
     <sys:String x:Key="menu_exit">Exit</sys:String>

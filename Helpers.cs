@@ -1,4 +1,4 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
 using System;
 using System.IO;
 using System.Linq;
@@ -98,10 +98,17 @@ namespace DesktopNote
                         while (!sr.EndOfStream) {
                             var line = sr.ReadLine();
                             if (line == Setting.SettingBeginMark) {
-                                settingStr = sr.ReadLine();
+                                //settings XML may span multiple lines (e.g. multi-line formula rate variables)
+                                var sb = new System.Text.StringBuilder();
+                                while (!sr.EndOfStream) {
+                                    string sl = sr.ReadLine();
+                                    if (sl == Setting.SettingEndMark) break;
+                                    if (sb.Length > 0) sb.Append('\n');
+                                    sb.Append(sl);
+                                }
+                                settingStr = sb.ToString();
+                                break;
                             }
-                            sr.ReadLine();
-                            break;
                         }
                         if (settingStr != null) win.CurrentSetting.Parse(settingStr);
                     }

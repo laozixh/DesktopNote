@@ -1,4 +1,4 @@
-﻿using Hardcodet.Wpf.TaskbarNotification;
+using Hardcodet.Wpf.TaskbarNotification;
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -336,6 +336,47 @@ namespace DesktopNote
                 App.FormatWindow.Find(null, null);
             else if (e.Key == Key.H && Keyboard.Modifiers == ModifierKeys.Control)
                 App.FormatWindow.ToggleHighlight(null, null);
+            else if ((e.Key == Key.OemPlus || e.Key == Key.Add) && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)) {
+                e.Handled = true;
+                OpenFormulaEditor();
+            }
+        }
+
+        internal void OpenFormulaEditor()
+        {
+            FormulaManager.OpenFormulaWindow(this, null, -1);
+        }
+
+        internal void TriggerAutoSave()
+        {
+            SaveCountDown = SaveCountDownValue;
+        }
+
+        private void RTB_Main_PreviewMouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left) return;
+            TextPointer pos = RTB_Main.GetPositionFromPoint(e.GetPosition(RTB_Main), true);
+            Run run;
+            int cellIndex;
+            string formula;
+            if (!FormulaManager.FindFormulaCellAtPosition(pos, out run, out cellIndex, out formula)) return;
+            e.Handled = true;
+            FormulaManager.OpenFormulaWindow(this, run, cellIndex);
+        }
+
+        private void RTB_Main_ToolTipOpening(object sender, ToolTipEventArgs e)
+        {
+            TextPointer pos = RTB_Main.GetPositionFromPoint(Mouse.GetPosition(RTB_Main), true);
+            Run run;
+            int cellIndex;
+            string formula;
+            if (pos != null && FormulaManager.FindFormulaCellAtPosition(pos, out run, out cellIndex, out formula)) {
+                RTB_Main.ToolTip = FormulaManager.BuildToolTip(formula);
+            }
+            else {
+                RTB_Main.ToolTip = null;
+                e.Handled = true;
+            }
         }
 
         private void RTB_Main_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -565,6 +606,9 @@ namespace DesktopNote
 
             //start save note thread
             SaveNoteTask = Task.Run(SaveNoteThread, SaveCountDownCancel.Token);
+
+            //recalculate formulas using this note's own rate variables
+            if (FormulaManager.Recalculate(this)) SaveCountDown = SaveCountDownValue;
 
             //add hook
             var source = PresentationSource.FromVisual(this) as System.Windows.Interop.HwndSource;

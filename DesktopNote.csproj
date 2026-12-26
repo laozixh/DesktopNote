@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="12.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
@@ -92,6 +92,13 @@
     </ApplicationDefinition>
     <Compile Include="Helpers.cs" />
     <Compile Include="Setting.cs" />
+    <Compile Include="FormulaEngine.cs" />
+    <Compile Include="FormulaCodec.cs" />
+    <Compile Include="FormulaManager.cs" />
+    <Compile Include="Win_Formula.xaml.cs">
+      <DependentUpon>Win_Formula.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
     <None Include="app.manifest" />
     <None Include="Setting.cs.old" />
     <Compile Include="SingleInstance.cs" />
@@ -140,6 +147,10 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Include="Win_Search.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="Win_Formula.xaml">
       <SubType>Designer</SubType>
       <Generator>MSBuild:Compile</Generator>
     </Page>

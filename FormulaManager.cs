@@ -1,0 +1,250 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+
+namespace DesktopNote
+{
+    /// <summary>
+    /// Finds formula cells in a note, inserts/updates formulas and recalculates every formula
+    /// of a single note from that note's own rate variables.
+    /// </summary>
+    internal static class FormulaManager
+    {
+        internal static readonly Brush FormulaBrush = MakeBrush("#FF1E6FD9");
+        internal static readonly Brush ErrorBrush = MakeBrush("#FFD93025");
+
+        private static Brush MakeBrush(string hex)
+        {
+            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+            brush.Freeze();
+            return brush;
+        }
+
+        private static string Str(string key)
+        {
+            ResourceDictionary res = App.Res;
+            if (res != null) {
+                object o = res[key];
+                string s = o as string;
+                if (s != null) return s;
+            }
+            return key;
+        }
+
+        internal static string BuildToolTip(string formula)
+        {
+            return Str("formula_tooltip_prefix") + formula;
+        }
+
+        internal static Dictionary<string, double> GetVariables(MainWindow win)
+        {
+            Dictionary<string, double> vars;
+            string bad;
+            if (win == null || win.CurrentSetting == null ||
+                !FormulaCodec.TryParseVariables(win.CurrentSetting.FormulaVariables, out vars, out bad))
+                return new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            return vars;
+        }
+
+        internal static void OpenFormulaWindow(MainWindow win, Run run, int cellIndex)
+        {
+            if (win == null) return;
+            if (run == null && win.RTB_Main != null) {
+                string ignored;
+                if (!FindFormulaCellAtPosition(win.RTB_Main.CaretPosition, out run, out cellIndex, out ignored)) {
+                    run = null;
+                    cellIndex = -1;
+                    if (!FindFormulaCellAtPosition(win.RTB_Main.Selection.Start, out run, out cellIndex, out ignored)) {
+                        run = null;
+                        cellIndex = -1;
+                    }
+                }
+            }
+            if (App.FormulaWindow != null) {
+                Win_Formula old = App.FormulaWindow;
+                App.FormulaWindow = null;
+                old.CloseBehavior = RoundedWindow.CloseBehaviors.Close;
+                old.Close();
+            }
+            var window = new Win_Formula(win, run, cellIndex);
+            App.FormulaWindow = window;
+            window.FadeIn();
+        }
+
+        /// <summary>
+        /// Replace the current selection with a formula cell (visible result + hidden formula).
+        /// </summary>
+        internal static bool TryInsert(MainWindow win, string formula, IDictionary<string, double> variables, out string error)
+        {
+            error = null;
+            if (win == null || win.RTB_Main == null) { error = "#REF!"; return false; }
+            double value;
+            if (!FormulaEngine.TryEvaluate(formula, variables, out value, out error)) return false;
+            string clean = formula.Trim();
+            string cellText = FormulaCodec.EncodeCell(clean, FormulaEngine.FormatNumber(value));
+            RichTextBox rtb = win.RTB_Main;
+            rtb.Selection.Text = cellText;
+            rtb.Selection.ApplyPropertyValue(TextElement.ForegroundProperty, FormulaBrush);
+            TextPointer end = rtb.Selection.End;
+            rtb.Selection.Select(end, end);
+            return true;
+        }
+
+        /// <summary>
+        /// Rewrite an existing formula cell with a new formula and recalculate the whole Run.
+        /// </summary>
+        internal static bool TryUpdate(Run run, int cellIndex, string formula, IDictionary<string, double> variables, out string error)
+        {
+            error = null;
+            if (run == null || cellIndex < 0) { error = "#REF!"; return false; }
+            List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(run.Text);
+            if (cellIndex >= cells.Count) { error = "#REF!"; return false; }
+            double value;
+            if (!FormulaEngine.TryEvaluate(formula, variables, out value, out error)) return false;
+            string clean = formula.Trim();
+            run.Text = RebuildRunText(run.Text, cells, cellIndex, clean, variables, true);
+            run.Foreground = FormulaBrush;
+            return true;
+        }
+
+        /// <summary>
+        /// Recalculate every formula cell of one note using that note's rate variables.
+        /// Returns true when any displayed text changed.
+        /// </summary>
+        internal static bool Recalculate(MainWindow win)
+        {
+            if (win == null || win.RTB_Main == null || win.RTB_Main.Document == null || win.CurrentSetting == null)
+                return false;
+            Dictionary<string, double> vars;
+            string badLine;
+            bool varsValid = FormulaCodec.TryParseVariables(win.CurrentSetting.FormulaVariables, out vars, out badLine);
+            bool changed = false;
+            List<Run> runs = CollectRuns(win.RTB_Main.Document);
+            foreach (Run run in runs) {
+                List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(run.Text);
+                if (cells.Count == 0) continue;
+                string newText = RebuildRunText(run.Text, cells, -1, null, vars, varsValid);
+                if (!string.Equals(run.Text, newText, StringComparison.Ordinal)) {
+                    run.Text = newText;
+                    changed = true;
+                }
+                Brush brush = varsValid ? FormulaBrush : ErrorBrush;
+                if (!Equals(run.Foreground, brush)) run.Foreground = brush;
+            }
+            return changed;
+        }
+
+        internal static string RebuildRunText(string text, List<FormulaCodec.FormulaCell> cells,
+            int overrideIndex, string overrideFormula, IDictionary<string, double> variables, bool varsValid)
+        {
+            var sb = new StringBuilder();
+            int cursor = 0;
+            for (int i = 0; i < cells.Count; i++) {
+                FormulaCodec.FormulaCell cell = cells[i];
+                if (cell.Open > cursor) sb.Append(text, cursor, cell.Open - cursor);
+                string formula = (i == overrideIndex && overrideFormula != null) ? overrideFormula : cell.Formula;
+                string display;
+                if (!varsValid) {
+                    display = "#VALUE!";
+                }
+                else {
+                    double value;
+                    string error;
+                    if (FormulaEngine.TryEvaluate(formula, variables, out value, out error))
+                        display = FormulaEngine.FormatNumber(value);
+                    else
+                        display = error;
+                }
+                sb.Append(FormulaCodec.EncodeCell(formula, display));
+                cursor = cell.End;
+            }
+            if (cursor < text.Length) sb.Append(text, cursor, text.Length - cursor);
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// Find the formula cell under a text pointer (click / caret).
+        /// Returns the Run and the cell's ordinal inside that Run.
+        /// </summary>
+        internal static bool FindFormulaCellAtPosition(TextPointer pos, out Run run, out int cellIndex, out string formula)
+        {
+            run = null;
+            cellIndex = -1;
+            formula = null;
+            if (pos == null) return false;
+            var candidates = new List<Run>(2);
+            Run parentRun = pos.Parent as Run;
+            if (parentRun != null) {
+                candidates.Add(parentRun);
+            }
+            else {
+                Run back = pos.GetAdjacentElement(LogicalDirection.Backward) as Run;
+                if (back != null) candidates.Add(back);
+                Run fwd = pos.GetAdjacentElement(LogicalDirection.Forward) as Run;
+                if (fwd != null && fwd != back) candidates.Add(fwd);
+            }
+            foreach (Run cand in candidates) {
+                List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(cand.Text);
+                if (cells.Count == 0) continue;
+                int offset;
+                try {
+                    offset = cand.ContentStart.GetOffsetToPosition(pos);
+                }
+                catch (ArgumentException) {
+                    continue;
+                }
+                for (int i = 0; i < cells.Count; i++) {
+                    if (offset >= cells[i].Open && offset <= cells[i].End) {
+                        run = cand;
+                        cellIndex = i;
+                        formula = cells[i].Formula;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        internal static List<Run> CollectRuns(FlowDocument doc)
+        {
+            var runs = new List<Run>();
+            CollectBlocks(doc.Blocks, runs);
+            return runs;
+        }
+
+        private static void CollectBlocks(BlockCollection blocks, List<Run> runs)
+        {
+            foreach (Block block in blocks) {
+                Paragraph p = block as Paragraph;
+                if (p != null) {
+                    CollectInlines(p.Inlines, runs);
+                    continue;
+                }
+                List list = block as List;
+                if (list != null) {
+                    foreach (ListItem item in list.ListItems) CollectBlocks(item.Blocks, runs);
+                    continue;
+                }
+                Section section = block as Section;
+                if (section != null) CollectBlocks(section.Blocks, runs);
+            }
+        }
+
+        private static void CollectInlines(InlineCollection inlines, List<Run> runs)
+        {
+            foreach (Inline inline in inlines) {
+                Run run = inline as Run;
+                if (run != null) {
+                    runs.Add(run);
+                    continue;
+                }
+                Span span = inline as Span;
+                if (span != null) CollectInlines(span.Inlines, runs);
+            }
+        }
+    }
+}
