@@ -196,6 +196,18 @@ namespace DesktopNote
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FormulaVariables)));
             }
         }
+
+        private bool doubleclick_edit = true;
+        [NoteSetting]
+        internal bool DoubleClickEdit
+        {
+            get => doubleclick_edit;
+            set {
+                if (doubleclick_edit == value) return;
+                doubleclick_edit = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DoubleClickEdit)));
+            }
+        }
         #endregion
 
         /// <summary>
@@ -217,6 +229,7 @@ namespace DesktopNote
                 BackColor = refSetting.BackColor;
                 PaperColor = refSetting.PaperColor;
                 FormulaVariables = refSetting.FormulaVariables;
+                DoubleClickEdit = refSetting.DoubleClickEdit;
             }
             else Reset();
         }
@@ -248,6 +261,7 @@ namespace DesktopNote
             BackColor = (Color)ColorConverter.ConvertFromString("#00FFFFFF");
             PaperColor = (Color)ColorConverter.ConvertFromString("#FFFFF7C5");
             FormulaVariables = "";
+            DoubleClickEdit = true;
         }
 
         internal string Serialize()
@@ -274,6 +288,7 @@ namespace DesktopNote
                         info.SetValue(this, Point.Parse(ele.Value));
                         break;
                     case nameof(AutoDock):
+                    case nameof(DoubleClickEdit):
                         info.SetValue(this, bool.Parse(ele.Value));
                         break;
                     case nameof(DockedTo):

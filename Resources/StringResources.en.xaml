@@ -26,6 +26,8 @@
     <sys:String x:Key="status_formula_var_invalid">Invalid rate variable: {0}</sys:String>
     <sys:String x:Key="status_formula_error">Formula error: {0}</sys:String>
     <sys:String x:Key="formula_tooltip_prefix">Formula: </sys:String>
+    <sys:String x:Key="label_doubleclick_edit">Double-click edits values/formulas</sys:String>
+    <sys:String x:Key="tooltip_doubleclick_edit">When on, double-clicking with the left button edits numbers/formulas; when off, double-click only selects text for copying</sys:String>
     <sys:String x:Key="menu_auto_dock">Auto Dock</sys:String>
     <sys:String x:Key="menu_auto_start">Auto Start</sys:String>
     <sys:String x:Key="menu_exit">Exit</sys:String>

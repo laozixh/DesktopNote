@@ -152,5 +152,9 @@
         </UniformGrid>
         <Button Grid.Column="0" Grid.Row="7" Grid.ColumnSpan="7" Content="ƒx" Click="Formula"
                 ToolTip="{StaticResource tooltip_formula}" HorizontalAlignment="Stretch"/>
+        <CheckBox x:Name="CB_DoubleClickEdit" Grid.Column="0" Grid.Row="8" Grid.ColumnSpan="7"
+                  Content="{StaticResource label_doubleclick_edit}" Click="DoubleClickEdit_Click"
+                  ToolTip="{StaticResource tooltip_doubleclick_edit}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  Margin="2,3,0,0"/>
     </Grid>
 </l:RoundedWindow>

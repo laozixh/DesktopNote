@@ -57,6 +57,7 @@ namespace DesktopNote
         internal void LoadValues()
         {
             WinAPI.BringToTop(this);
+            if (CB_DoubleClickEdit != null) CB_DoubleClickEdit.IsChecked = MainWin.CurrentSetting.DoubleClickEdit;
             //load filename
             WTB_FileName.Text = MainWin.CurrentSetting.Doc_FileName;
             //load paper color
@@ -270,6 +271,12 @@ namespace DesktopNote
         {
             var dir = Path.GetDirectoryName(MainWin.CurrentSetting.Doc_Location);
             MainWin.CurrentSetting.Doc_Location = (string.IsNullOrEmpty(dir) ? dir : dir + @"\") + WTB_FileName.Text;
+        }
+
+        private void DoubleClickEdit_Click(object sender, RoutedEventArgs e)
+        {
+            MainWin.CurrentSetting.DoubleClickEdit = CB_DoubleClickEdit.IsChecked == true;
+            MainWin.TriggerAutoSave();
         }
     }
 }

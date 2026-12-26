@@ -628,6 +628,7 @@ namespace DesktopNote
         private void RTB_Main_PreviewMouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
             if (e.ChangedButton != MouseButton.Left) return;
+            if (!CurrentSetting.DoubleClickEdit) return;
             if (IsInlineFormulaOpen) {
                 e.Handled = true;
                 return;

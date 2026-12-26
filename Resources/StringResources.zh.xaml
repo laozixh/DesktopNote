@@ -26,6 +26,8 @@
     <sys:String x:Key="status_formula_var_invalid">汇率变量格式错误：{0}</sys:String>
     <sys:String x:Key="status_formula_error">公式有误：{0}</sys:String>
     <sys:String x:Key="formula_tooltip_prefix">公式：</sys:String>
+    <sys:String x:Key="label_doubleclick_edit">双击编辑数值/公式</sys:String>
+    <sys:String x:Key="tooltip_doubleclick_edit">打开时左键双击可修改数值和公式；关闭时双击只选中文本，方便复制</sys:String>
     <sys:String x:Key="menu_auto_dock">屏幕边缘停靠</sys:String>
     <sys:String x:Key="menu_auto_start">随系统启动</sys:String>
     <sys:String x:Key="menu_exit">退出</sys:String>
