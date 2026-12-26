@@ -529,7 +529,6 @@ namespace DesktopNote
             string cellText = FormulaCodec.EncodeCell(clean, FormulaEngine.FormatNumber(value));
             try {
                 target.Text = cellText;
-                target.ApplyPropertyValue(TextElement.ForegroundProperty, FormulaBrush);
             }
             catch (Exception) {
                 error = "#REF!";
@@ -551,7 +550,6 @@ namespace DesktopNote
             string cellText = FormulaCodec.EncodeCell(clean, FormulaEngine.FormatNumber(value));
             RichTextBox rtb = win.RTB_Main;
             rtb.Selection.Text = cellText;
-            rtb.Selection.ApplyPropertyValue(TextElement.ForegroundProperty, FormulaBrush);
             TextPointer end = rtb.Selection.End;
             rtb.Selection.Select(end, end);
             return true;
@@ -570,7 +568,7 @@ namespace DesktopNote
             if (!FormulaEngine.TryEvaluate(formula, variables, out value, out error)) return false;
             string clean = formula.Trim();
             run.Text = RebuildRunText(run.Text, cells, cellIndex, clean, variables, true);
-            run.Foreground = FormulaBrush;
+            ResetFormulaColor(run);
             return true;
         }
 
@@ -713,9 +711,17 @@ namespace DesktopNote
                     run.Text = rebuilt;
                     changed = true;
                 }
-                if (!Equals(run.Foreground, FormulaBrush)) run.Foreground = FormulaBrush;
+                ResetFormulaColor(run);
             }
             return changed;
+        }
+
+        /// <summary>Formula results keep the same color as normal text (no blue/red text color).</summary>
+        private static void ResetFormulaColor(Run run)
+        {
+            if (run == null) return;
+            if (Equals(run.Foreground, FormulaBrush) || Equals(run.Foreground, ErrorBrush))
+                run.ClearValue(TextElement.ForegroundProperty);
         }
 
         private static void VisitNode(string addr, Dictionary<string, List<string>> deps,
