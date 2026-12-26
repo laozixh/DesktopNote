@@ -634,11 +634,12 @@ namespace DesktopNote
                 Dictionary<string, CellToken> initialByAddress;
                 List<RunCellInfo> initialRunCells;
                 BuildDocumentModel(doc, out initialTokens, out initialByAddress, out initialRunCells);
-                if (RemapReferences(win, initialTokens, initialRunCells)) {
+                HashSet<string> insertedAddresses;
+                if (RemapReferences(win, initialTokens, initialRunCells, out insertedAddresses)) {
                     changed = true;
                     BuildDocumentModel(doc, out initialTokens, out initialByAddress, out initialRunCells);
                 }
-                if (RestoreBrokenReferences(initialTokens, initialRunCells))
+                if (RestoreBrokenReferences(initialTokens, initialRunCells, insertedAddresses))
                     changed = true;
                 for (int pass = 0; pass < 30; pass++) {
                     bool passChanged = false;
@@ -724,8 +725,9 @@ namespace DesktopNote
             });
         }
 
-        private static bool RestoreBrokenReferences(List<CellToken> tokens, List<RunCellInfo> runCells)
+        private static bool RestoreBrokenReferences(List<CellToken> tokens, List<RunCellInfo> runCells, HashSet<string> insertedAddresses)
         {
+            if (insertedAddresses == null || insertedAddresses.Count == 0) return false;
             var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (CellToken t in tokens)
                 if (t.Address != null && (t.HasValue || t.CellIndex >= 0)) existing.Add(t.Address);
@@ -740,7 +742,8 @@ namespace DesktopNote
                 string restored = BrokenRefPlaceholderRegex.Replace(formula, delegate(Match m) {
                     string addr = m.Groups[1].Value;
                     if (string.Equals(addr, ownAddress, StringComparison.OrdinalIgnoreCase)) return m.Value;
-                    return existing.Contains(addr) ? addr : m.Value;
+                    // 只有该地址这次被新填入/改写时才恢复；删除 A1 后其它格子前移占用的 A1 不算
+                    return existing.Contains(addr) && insertedAddresses.Contains(addr) ? addr : m.Value;
                 });
                 if (string.Equals(restored, formula, StringComparison.Ordinal)) continue;
                 Dictionary<int, string> byRun;
@@ -753,8 +756,9 @@ namespace DesktopNote
             return ApplyFormulaRewrites(rewrites);
         }
 
-        private static bool RemapReferences(MainWindow win, List<CellToken> tokens, List<RunCellInfo> runCells)
+        private static bool RemapReferences(MainWindow win, List<CellToken> tokens, List<RunCellInfo> runCells, out HashSet<string> insertedAddresses)
         {
+            insertedAddresses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             SnapshotHolder holder;
             if (!snapshots.TryGetValue(win, out holder) || holder.Tokens == null || holder.Tokens.Count == 0) return false;
             List<SnapshotToken> oldTokens = holder.Tokens;
@@ -790,6 +794,7 @@ namespace DesktopNote
             var newUnmatchedAddresses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int j = 0; j < m; j++)
                 if (!matchedNew[j] && newTokens[j].Address != null) newUnmatchedAddresses.Add(newTokens[j].Address);
+            insertedAddresses = newUnmatchedAddresses;
             var removed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < n; i++) {
                 if (oldToNew[i] >= 0) continue;
