@@ -412,6 +412,12 @@ namespace DesktopNote
         private static readonly Regex GoogleFinanceClassRegex = new Regex(
             "class\\s*=\\s*[\"'][^\"']*\\bYMlKec\\b[^\"']*[\"'][^>]*>\\s*([0-9][0-9.,]*)",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex GoogleFinanceHeadingRegex = new Regex(
+            "class\\s*=\\s*[\"']gO24Ff[\"'][^>]*>",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        private static readonly Regex GoogleFinanceBotPriceRegex = new Regex(
+            "jsname\\s*=\\s*[\"']Pdsbrc[\"'][^>]*>\\s*<span>([0-9][0-9.,]*)</span>",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly Regex HtmlTagRegex = new Regex("<[^>]+>", RegexOptions.Compiled);
 
         private static List<string> GetCurrencyCodes()
@@ -506,6 +512,12 @@ namespace DesktopNote
             catch { }
             try {
                 string url = "https://www.google.com/finance/quote/" + Uri.EscapeDataString(code) + "-USD?hl=en";
+                html = DownloadString(url, 12000, "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)");
+                if (TryParseGoogleRate(html, code, out usdPerUnit)) return true;
+            }
+            catch { }
+            try {
+                string url = "https://www.google.com/finance/quote/" + Uri.EscapeDataString(code) + "-USD?hl=en";
                 html = DownloadString(url, 8000, ua);
                 if (TryParseGoogleRate(html, code, out usdPerUnit)) return true;
             }
@@ -531,6 +543,15 @@ namespace DesktopNote
             if (m.Success && TryParseRateText(m.Groups[1].Value, out value)) {
                 usdPerUnit = value;
                 return true;
+            }
+            Match heading = GoogleFinanceHeadingRegex.Match(html);
+            if (heading.Success) {
+                string segment = html.Substring(heading.Index, Math.Min(6000, html.Length - heading.Index));
+                m = GoogleFinanceBotPriceRegex.Match(segment);
+                if (m.Success && TryParseRateText(m.Groups[1].Value, out value)) {
+                    usdPerUnit = value;
+                    return true;
+                }
             }
             string plain = WebUtility.HtmlDecode(html);
             plain = HtmlTagRegex.Replace(plain, " ");
