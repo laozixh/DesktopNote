@@ -71,6 +71,7 @@ namespace DesktopNote
             InitializeComponent();
             CurrentSetting = setting;
             CurrentSetting.MainWin = this;
+            RTB_Main.CommandBindings.Add(new CommandBinding(ApplicationCommands.Copy, RTB_Main_Copy, RTB_Main_CanCopy));
         }
 
         //public MainWindow(string path)
@@ -330,6 +331,25 @@ namespace DesktopNote
         #endregion
 
         #region RichTextBox Events
+        private void RTB_Main_CanCopy(object sender, CanExecuteRoutedEventArgs e)
+        {
+            e.CanExecute = !RTB_Main.Selection.IsEmpty;
+            e.Handled = true;
+        }
+
+        private void RTB_Main_Copy(object sender, ExecutedRoutedEventArgs e)
+        {
+            e.Handled = true;
+            if (RTB_Main.Selection.IsEmpty) return;
+            string text = FormulaCodec.StripAllHidden(RTB_Main.Selection.Text);
+            try {
+                Clipboard.SetText(text);
+            }
+            catch (System.Runtime.InteropServices.COMException) {
+                // clipboard is temporarily locked by another process; ignore
+            }
+        }
+
         private void RTB_Main_TextChanged(object sender, TextChangedEventArgs e)
         {
             if (RTB_Main.IsFocused) {

@@ -166,6 +166,26 @@ namespace DesktopNote
             return sb.ToString();
         }
 
+        /// <summary>
+        /// Remove every hidden formula encoding character, including partial or damaged
+        /// encodings that no longer form a valid cell, so copied text stays clean in other apps.
+        /// </summary>
+        internal static string StripAllHidden(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            var sb = new StringBuilder(text.Length);
+            for (int i = 0; i < text.Length; i++) {
+                char c = text[i];
+                if (c == Mark || c == ZeroChar || c == LegacyOneChar) continue;
+                bool hidden = false;
+                for (int j = 0; j < Symbols.Length; j++) {
+                    if (Symbols[j] == c) { hidden = true; break; }
+                }
+                if (!hidden) sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
         /// <summary>Excel-style column name: 1 -> A, 26 -> Z, 27 -> AA.</summary>
         internal static string ColumnName(int column)
         {
