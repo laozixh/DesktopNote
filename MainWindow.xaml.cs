@@ -355,6 +355,7 @@ namespace DesktopNote
 
         internal void OpenFormulaEditor()
         {
+            if (!ExcelRateModule.Enabled) return;
             if (App.FormatWindow != null && App.FormatWindow.Opacity == 1) App.FormatWindow.FadeOut();
             Run hitRun;
             int hitIndex;
@@ -412,6 +413,7 @@ namespace DesktopNote
 
         private void OpenFormulaAtPosition(TextPointer pos)
         {
+            if (!ExcelRateModule.Enabled) return;
             if (App.FormatWindow != null && App.FormatWindow.Opacity == 1) App.FormatWindow.FadeOut();
             // 优先使用当前选中的内容（选中的数字或公式格子）
             if (!RTB_Main.Selection.IsEmpty) {
@@ -464,6 +466,7 @@ namespace DesktopNote
         /// <summary>Open the inline formula bar docked at the bottom of this note (no popup window).</summary>
         internal void BeginInlineFormula(Run run, int cellIndex, TextRange lineTarget, string lineAmount, string lineExpected)
         {
+            if (!ExcelRateModule.Enabled) return;
             if (Pnl_Formula == null || TB_InlineFormula == null) return;
             FormulaManager.CloseFormulaWindow();
             inlineTargetRun = run;
@@ -648,6 +651,7 @@ namespace DesktopNote
 
         private void ApplyInlineFormula()
         {
+            if (!ExcelRateModule.Enabled) { EndInlineFormula(); return; }
             string formula = TB_InlineFormula.Text == null ? "" : TB_InlineFormula.Text.Trim();
             if (formula.StartsWith("=", StringComparison.Ordinal)) formula = formula.Substring(1).Trim();
             if (formula.Length == 0) {
@@ -696,9 +700,26 @@ namespace DesktopNote
             SaveCountDown = SaveCountDownValue;
         }
 
+        /// <summary>Drop any in-progress formula edits (used when the Excel/rate module is switched off).</summary>
+        internal void CancelFormulaEditing()
+        {
+            EndInlineFormula();
+            FormulaManager.CloseFormulaWindow();
+        }
+
+        /// <summary>Refresh UI dependent on the Excel/rate module switch.</summary>
+        internal void RefreshModuleState()
+        {
+            UpdateTrayRateNoticeMenu();
+        }
+
         private void HandleMouseDoubleClick(TextPointer pos)
         {
             if (pos == null) return;
+            if (!ExcelRateModule.Enabled) {
+                SelectSpaceDelimited(pos);
+                return;
+            }
             if (!CurrentSetting.DoubleClickEdit) {
                 SelectSpaceDelimited(pos);
                 return;
@@ -1026,7 +1047,8 @@ namespace DesktopNote
         private void RTB_Main_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             if (e.ChangedButton == MouseButton.Left && e.ClickCount == 1 &&
-                Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && !IsInlineFormulaOpen) {
+                Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && !IsInlineFormulaOpen &&
+                ExcelRateModule.Enabled) {
                 TextPointer pos = RTB_Main.GetPositionFromPoint(e.GetPosition(RTB_Main), true);
                 e.Handled = true;
                 OpenFormulaAtPosition(pos);
@@ -1345,6 +1367,7 @@ namespace DesktopNote
 
         private void TM_RateNotice_Click(object sender, RoutedEventArgs e)
         {
+            if (!ExcelRateModule.Enabled) return;
             global::DesktopNote.Properties.Settings.Default.RateNoticeEnabled = !global::DesktopNote.Properties.Settings.Default.RateNoticeEnabled;
             global::DesktopNote.Properties.Settings.Default.Save();
             UpdateTrayRateNoticeMenu();
@@ -1352,13 +1375,15 @@ namespace DesktopNote
 
         private void UpdateTrayRateNoticeMenu()
         {
-            bool enabled = global::DesktopNote.Properties.Settings.Default.RateNoticeEnabled;
-            RateFeed.NoticesEnabled = enabled;
+            bool moduleEnabled = ExcelRateModule.Enabled;
+            bool noticesEnabled = global::DesktopNote.Properties.Settings.Default.RateNoticeEnabled;
+            RateFeed.NoticesEnabled = moduleEnabled && noticesEnabled;
             if (App.TrayIcon != null && App.TrayIcon.ContextMenu != null) {
                 foreach (object item in App.TrayIcon.ContextMenu.Items) {
                     MenuItem mi = item as MenuItem;
                     if (mi != null && string.Equals(mi.Tag as string, "rate_notice", StringComparison.Ordinal)) {
-                        mi.Header = StrRes(enabled ? "menu_rate_notice_off" : "menu_rate_notice_on");
+                        mi.Header = StrRes(noticesEnabled ? "menu_rate_notice_off" : "menu_rate_notice_on");
+                        mi.IsEnabled = moduleEnabled;
                     }
                 }
             }

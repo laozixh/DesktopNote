@@ -122,7 +122,33 @@ namespace DesktopNote
             if (timer == null) {
                 timer = new Timer(delegate { OnScheduledRefresh(); }, null, Timeout.Infinite, Timeout.Infinite);
             }
+            if (!ExcelRateModule.Enabled) {
+                lock (Sync) { NoticesEnabled = false; }
+                return;
+            }
+            lock (Sync) { NoticesEnabled = global::DesktopNote.Properties.Settings.Default.RateNoticeEnabled; }
             // Refresh once at startup, then follow the fixed daily schedule: 00:30, 08:30 and 16:30.
+            ScheduleNextRefresh();
+            RefreshAsync();
+        }
+
+        /// <summary>Pause or resume automatic rate refreshes when the Excel/rate module is toggled.</summary>
+        internal static void SetModuleEnabled(bool enabled)
+        {
+            if (!enabled) {
+                lock (Sync) { NoticesEnabled = false; }
+                Timer t = timer;
+                if (t != null) {
+                    try { t.Change(Timeout.Infinite, Timeout.Infinite); }
+                    catch (ObjectDisposedException) { }
+                }
+                return;
+            }
+            if (string.IsNullOrEmpty(cachePath)) return;
+            lock (Sync) { NoticesEnabled = global::DesktopNote.Properties.Settings.Default.RateNoticeEnabled; }
+            if (timer == null) {
+                timer = new Timer(delegate { OnScheduledRefresh(); }, null, Timeout.Infinite, Timeout.Infinite);
+            }
             ScheduleNextRefresh();
             RefreshAsync();
         }
@@ -165,7 +191,7 @@ namespace DesktopNote
 
         private static void RaiseUpdateNotice(string source)
         {
-            if (!NoticesEnabled) return;
+            if (!ExcelRateModule.Enabled || !NoticesEnabled) return;
             Action<string> handler = UpdateNotice;
             if (handler == null) return;
             string message;
@@ -188,6 +214,7 @@ namespace DesktopNote
 
         internal static void RefreshAsync()
         {
+            if (!ExcelRateModule.Enabled) return;
             bool start = false;
             lock (Sync) {
                 if (!loading) { loading = true; start = true; }
@@ -212,6 +239,7 @@ namespace DesktopNote
 
         private static void Fetch()
         {
+            if (!ExcelRateModule.Enabled) return;
             string primaryError;
             try {
                 string json = DownloadString(ApiUrl, 15000, "DesktopNote/1.0");

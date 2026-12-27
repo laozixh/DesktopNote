@@ -52,6 +52,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <ContentControl Grid.Column="0" Grid.Row="0" Grid.ColumnSpan="6">
@@ -152,7 +153,7 @@
             <Button Content="{StaticResource menu_options}" Click="Button_Options_Click" HorizontalAlignment="Stretch"/>
             <Button Content="{StaticResource menu_exit}" Click="Button_Exit_Click" HorizontalAlignment="Stretch"/>
         </UniformGrid>
-        <Button Grid.Column="0" Grid.Row="7" Grid.ColumnSpan="7" Content="ƒx" Click="Formula"
+        <Button x:Name="Btn_Formula" Grid.Column="0" Grid.Row="7" Grid.ColumnSpan="7" Content="ƒx" Click="Formula"
                 ToolTip="{StaticResource tooltip_formula}" HorizontalAlignment="Stretch"/>
         <CheckBox x:Name="CB_DoubleClickEdit" Grid.Column="0" Grid.Row="8" Grid.ColumnSpan="7"
                   Content="{StaticResource label_doubleclick_edit}" Click="DoubleClickEdit_Click"
@@ -170,5 +171,9 @@
             <Button Content="{StaticResource button_widen_partition}" Click="WidenPartition" ToolTip="{StaticResource tooltip_widen_partition}"
                     HorizontalAlignment="Stretch"/>
         </UniformGrid>
+        <CheckBox x:Name="CB_ExcelRateModule" Grid.Column="0" Grid.Row="11" Grid.ColumnSpan="7"
+                  Content="{StaticResource label_excel_rate_module}" Click="ExcelRateModule_Click"
+                  ToolTip="{StaticResource tooltip_excel_rate_module}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  Margin="2,3,0,0"/>
     </Grid>
 </l:RoundedWindow>

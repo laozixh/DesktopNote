@@ -40,6 +40,8 @@
     <sys:String x:Key="menu_reset_positions">重置位置</sys:String>
     <sys:String x:Key="menu_rate_notice_off">关闭全球汇率更新提示</sys:String>
     <sys:String x:Key="menu_rate_notice_on">开启全球汇率更新提示</sys:String>
+    <sys:String x:Key="label_excel_rate_module">启用 Excel / 全球汇率功能</sys:String>
+    <sys:String x:Key="tooltip_excel_rate_module">总开关：关闭后公式、函数、单元格引用与全球汇率换算/自动更新全部停用（原有公式和汇率缓存保留）</sys:String>
     <sys:String x:Key="button_add_partition">添加分区</sys:String>
     <sys:String x:Key="tooltip_add_partition">在同一便签中新增一个并排分区（每个笔记单独保存）</sys:String>
     <sys:String x:Key="button_close_partition">关闭分区</sys:String>

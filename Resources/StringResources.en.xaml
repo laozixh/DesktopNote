@@ -40,6 +40,8 @@
     <sys:String x:Key="menu_reset_positions">Reset Positions</sys:String>
     <sys:String x:Key="menu_rate_notice_off">Disable Global Rate Update Notifications</sys:String>
     <sys:String x:Key="menu_rate_notice_on">Enable Global Rate Update Notifications</sys:String>
+    <sys:String x:Key="label_excel_rate_module">Enable Excel / Global Rate Features</sys:String>
+    <sys:String x:Key="tooltip_excel_rate_module">Master switch: when off, formulas, functions, cell references and global rate conversion/updates are disabled (existing formula cells and cached rates are kept)</sys:String>
     <sys:String x:Key="button_add_partition">Add Partition</sys:String>
     <sys:String x:Key="tooltip_add_partition">Add a side-by-side partition to this note (saved per note)</sys:String>
     <sys:String x:Key="button_close_partition">Close Partition</sys:String>

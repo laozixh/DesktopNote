@@ -58,6 +58,7 @@ namespace DesktopNote
         {
             WinAPI.BringToTop(this);
             if (CB_DoubleClickEdit != null) CB_DoubleClickEdit.IsChecked = MainWin.CurrentSetting.DoubleClickEdit;
+            SyncModuleControls();
             //load filename
             WTB_FileName.Text = MainWin.CurrentSetting.Doc_FileName;
             //load paper color
@@ -90,6 +91,20 @@ namespace DesktopNote
                 //load global back color
                 ((Xceed.Wpf.Toolkit.ColorPicker)App.FormatWindow.CP_Back.Content).SelectedColor = MainWin.CurrentSetting.BackColor;
             }
+        }
+
+        /// <summary>Reflect the Excel/global-rate module master switch in this window.</summary>
+        internal void SyncModuleControls()
+        {
+            bool enabled = ExcelRateModule.Enabled;
+            if (CB_ExcelRateModule != null) CB_ExcelRateModule.IsChecked = enabled;
+            if (Btn_Formula != null) Btn_Formula.IsEnabled = enabled;
+            if (CB_DoubleClickEdit != null) CB_DoubleClickEdit.IsEnabled = enabled;
+        }
+
+        private void ExcelRateModule_Click(object sender, RoutedEventArgs e)
+        {
+            ExcelRateModule.SetEnabled(CB_ExcelRateModule.IsChecked == true);
         }
 
         #region Menu Events
@@ -201,6 +216,7 @@ namespace DesktopNote
 
         internal void Formula(object sender, RoutedEventArgs e)
         {
+            if (!ExcelRateModule.Enabled) return;
             FadeOut();
             MainWin.OpenFormulaEditor();
         }
