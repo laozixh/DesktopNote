@@ -1204,6 +1204,14 @@ namespace DesktopNote
                     foreach (ListItem item in list.ListItems) CollectBlocks(item.Blocks, paragraphs);
                     continue;
                 }
+                Table table = block as Table;
+                if (table != null) {
+                    foreach (TableRowGroup rowGroup in table.RowGroups)
+                        foreach (TableRow row in rowGroup.Rows)
+                            foreach (TableCell cell in row.Cells)
+                                CollectBlocks(cell.Blocks, paragraphs);
+                    continue;
+                }
                 Section section = block as Section;
                 if (section != null) CollectBlocks(section.Blocks, paragraphs);
             }
@@ -1330,6 +1338,14 @@ namespace DesktopNote
                 List list = block as List;
                 if (list != null) {
                     foreach (ListItem item in list.ListItems) CollectBlocks(item.Blocks, runs);
+                    continue;
+                }
+                Table table = block as Table;
+                if (table != null) {
+                    foreach (TableRowGroup rowGroup in table.RowGroups)
+                        foreach (TableRow row in rowGroup.Rows)
+                            foreach (TableCell cell in row.Cells)
+                                CollectBlocks(cell.Blocks, runs);
                     continue;
                 }
                 Section section = block as Section;

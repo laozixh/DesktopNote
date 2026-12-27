@@ -40,6 +40,8 @@
     <sys:String x:Key="menu_reset_positions">重置位置</sys:String>
     <sys:String x:Key="menu_rate_notice_off">关闭全球汇率更新提示</sys:String>
     <sys:String x:Key="menu_rate_notice_on">开启全球汇率更新提示</sys:String>
+    <sys:String x:Key="button_add_partition">添加分区</sys:String>
+    <sys:String x:Key="tooltip_add_partition">在同一便签中新增一个并排分区（每个笔记单独保存）</sys:String>
     <sys:String x:Key="msgbox_about">软件版本：{0}.
 编辑功能可通过快捷键或者菜单访问。
 使用Ctrl + 鼠标滚轮来更改文字大小。

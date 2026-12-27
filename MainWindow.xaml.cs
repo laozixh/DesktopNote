@@ -384,6 +384,56 @@ namespace DesktopNote
             BeginInlineFormula(null, -1, null, null, null);
         }
 
+        internal void AddPartition()
+        {
+            FlowDocument doc = RTB_Main.Document;
+            Table table = null;
+            if (doc.Blocks.Count == 1) {
+                table = doc.Blocks.FirstBlock as Table;
+                if (table != null && (table.RowGroups.Count != 1 || table.RowGroups[0].Rows.Count != 1))
+                    table = null;
+            }
+            Paragraph focusParagraph;
+            if (table == null) {
+                var oldBlocks = new List<Block>();
+                foreach (Block block in doc.Blocks) oldBlocks.Add(block);
+                table = new Table { CellSpacing = 0 };
+                table.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+                table.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+                var row = new TableRow();
+                var group = new TableRowGroup();
+                group.Rows.Add(row);
+                table.RowGroups.Add(group);
+                var cellOld = new TableCell { Padding = new Thickness(0, 0, 12, 0) };
+                var cellNew = new TableCell { Padding = new Thickness(12, 0, 0, 0) };
+                focusParagraph = new Paragraph();
+                cellNew.Blocks.Add(focusParagraph);
+                row.Cells.Add(cellOld);
+                row.Cells.Add(cellNew);
+                doc.Blocks.Add(table);
+                foreach (Block block in oldBlocks) {
+                    doc.Blocks.Remove(block);
+                    cellOld.Blocks.Add(block);
+                }
+                if (cellOld.Blocks.Count == 0) cellOld.Blocks.Add(new Paragraph());
+                RTB_Main.CaretPosition = focusParagraph.ContentStart;
+            }
+            else {
+                var row = table.RowGroups[0].Rows[0];
+                table.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+                var cell = new TableCell { Padding = new Thickness(12, 0, 0, 0) };
+                focusParagraph = new Paragraph();
+                cell.Blocks.Add(focusParagraph);
+                row.Cells.Add(cell);
+                RTB_Main.CaretPosition = focusParagraph.ContentStart;
+            }
+            double targetWidth = Width + 220;
+            double maxWidth = SystemParameters.WorkArea.Width;
+            if (targetWidth < maxWidth) Width = targetWidth;
+            RTB_Main.Focus();
+            TriggerAutoSave();
+        }
+
         private void OpenFormulaAtPosition(TextPointer pos)
         {
             if (App.FormatWindow != null && App.FormatWindow.Opacity == 1) App.FormatWindow.FadeOut();

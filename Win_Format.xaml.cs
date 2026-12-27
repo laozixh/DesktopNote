@@ -205,6 +205,12 @@ namespace DesktopNote
             MainWin.OpenFormulaEditor();
         }
 
+        internal void AddPartition(object sender, RoutedEventArgs e)
+        {
+            FadeOut();
+            MainWin.AddPartition();
+        }
+
         #endregion
 
         private void CB_Font_SelectionChanged(object sender, SelectionChangedEventArgs e)

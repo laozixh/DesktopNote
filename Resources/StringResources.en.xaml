@@ -40,6 +40,8 @@
     <sys:String x:Key="menu_reset_positions">Reset Positions</sys:String>
     <sys:String x:Key="menu_rate_notice_off">Disable Global Rate Update Notifications</sys:String>
     <sys:String x:Key="menu_rate_notice_on">Enable Global Rate Update Notifications</sys:String>
+    <sys:String x:Key="button_add_partition">Add Partition</sys:String>
+    <sys:String x:Key="tooltip_add_partition">Add a side-by-side partition to this note (saved per note)</sys:String>
     <sys:String x:Key="msgbox_about">App version: {0}.
 Available editing features can be accessd from menu or keyboard combination.
 Use Ctrl + mouse wheel to change font size.

@@ -50,6 +50,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <ContentControl Grid.Column="0" Grid.Row="0" Grid.ColumnSpan="6">
@@ -156,5 +157,7 @@
                   Content="{StaticResource label_doubleclick_edit}" Click="DoubleClickEdit_Click"
                   ToolTip="{StaticResource tooltip_doubleclick_edit}" HorizontalAlignment="Left" VerticalAlignment="Center"
                   Margin="2,3,0,0"/>
+        <Button Grid.Column="0" Grid.Row="9" Grid.ColumnSpan="7" Content="{StaticResource button_add_partition}"
+                Click="AddPartition" ToolTip="{StaticResource tooltip_add_partition}" HorizontalAlignment="Stretch"/>
     </Grid>
 </l:RoundedWindow>
