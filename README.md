@@ -48,4 +48,3 @@ If you really like it [![PayPal](https://img.shields.io/badge/%24-PayPal-blue.sv
 - 原作者：Bowen Chang（GitHub：[@changbowen](https://github.com/changbowen)）
 - 原项目：[changbowen/DesktopNote](https://github.com/changbowen/DesktopNote)
 - 本仓库（[laozixh/DesktopNote](https://github.com/laozixh/DesktopNote)）是在原项目基础上修改和扩展的版本，新增功能见上文。
-- 支持原作者：[PayPal](https://www.paypal.me/BowenChang)
