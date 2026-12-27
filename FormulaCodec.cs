@@ -11,14 +11,23 @@ namespace DesktopNote
     /// travels with the note content across XamlPackage save/load
     /// (Run.Tag/ToolTip are not persisted by XamlPackage).
     /// Cell layout: U+2063 + displayed result + U+2063 + bits(UTF-8 formula) + U+2063
-    /// where bits are U+200B (0) / U+200C (1), 8 bits per byte.
+    /// New cells pack the formula bits 2 bits per character using only fast-rendering
+    /// invisible separators (U+200B, U+2060, U+FEFF, U+2064), which keeps mouse-drag
+    /// selection responsive without bidi marks or soft hyphens. Cells saved by older versions
+    /// (U+200B = 0 / U+200C = 1, 8 bits per byte) are still decoded and are upgraded
+    /// automatically on the next recalculation.
     /// </summary>
     internal static class FormulaCodec
     {
         internal const char Mark = '\u2063';
         internal const string MarkText = "\u2063";
         private const char ZeroChar = '\u200B';
-        private const char OneChar = '\u200C';
+        private const char LegacyOneChar = '\u200C';
+        // 2 bits per character. None of these is U+200C, so a legacy stream (which always
+        // contains at least one U+200C for non-empty formulas) is unambiguous.
+        private static readonly char[] Symbols = {
+            '\u200B', '\u2060', '\uFEFF', '\u2064'
+        };
 
         internal sealed class FormulaCell
         {
@@ -35,17 +44,68 @@ namespace DesktopNote
             if (display == null) display = "";
             display = display.Replace(MarkText, "");
             byte[] bytes = Encoding.UTF8.GetBytes(formula);
-            var sb = new StringBuilder(bytes.Length * 8 + display.Length + 3);
-            sb.Append(Mark);
-            sb.Append(display);
-            sb.Append(Mark);
+            var bits = new StringBuilder(bytes.Length * 8 + 4);
             for (int i = 0; i < bytes.Length; i++) {
                 int b = bytes[i];
                 for (int bit = 7; bit >= 0; bit--)
-                    sb.Append(((b >> bit) & 1) == 1 ? OneChar : ZeroChar);
+                    bits.Append(((b >> bit) & 1) == 1 ? '1' : '0');
+            }
+            bits.Append('1'); // sentinel so trailing zero padding can be removed safely
+            while (bits.Length % 2 != 0) bits.Append('0');
+            var sb = new StringBuilder(display.Length + bits.Length / 2 + 3);
+            sb.Append(Mark);
+            sb.Append(display);
+            sb.Append(Mark);
+            for (int i = 0; i < bits.Length; i += 2) {
+                int index = ((bits[i] - '0') << 1) | (bits[i + 1] - '0');
+                sb.Append(Symbols[index]);
             }
             sb.Append(Mark);
             return sb.ToString();
+        }
+
+        private static bool TryDecodeBits(string bits, out string formula)
+        {
+            formula = null;
+            if (string.IsNullOrEmpty(bits)) return false;
+            bool legacy = bits.IndexOf(LegacyOneChar) >= 0;
+            if (legacy) {
+                if (bits.Length % 8 != 0) return false;
+                byte[] legacyBytes = new byte[bits.Length / 8];
+                for (int i = 0; i < bits.Length; i += 8) {
+                    int value = 0;
+                    for (int j = 0; j < 8; j++) {
+                        char c = bits[i + j];
+                        if (c == ZeroChar) value <<= 1;
+                        else if (c == LegacyOneChar) value = (value << 1) | 1;
+                        else return false;
+                    }
+                    legacyBytes[i / 8] = (byte)value;
+                }
+                formula = Encoding.UTF8.GetString(legacyBytes);
+                return true;
+            }
+            var bitText = new StringBuilder(bits.Length * 2);
+            for (int i = 0; i < bits.Length; i++) {
+                int index = Array.IndexOf(Symbols, bits[i]);
+                if (index < 0) return false;
+                bitText.Append((index >> 1) & 1);
+                bitText.Append(index & 1);
+            }
+            int len = bitText.Length;
+            while (len > 0 && bitText[len - 1] == '0') len--;
+            if (len == 0 || bitText[len - 1] != '1') return false;
+            len--; // remove sentinel
+            if (len % 8 != 0) return false;
+            byte[] bytes = new byte[len / 8];
+            for (int i = 0; i < len; i += 8) {
+                int value = 0;
+                for (int j = 0; j < 8; j++)
+                    value = (value << 1) | (bitText[i + j] - '0');
+                bytes[i / 8] = (byte)value;
+            }
+            formula = Encoding.UTF8.GetString(bytes);
+            return true;
         }
 
         /// <summary>
@@ -65,23 +125,8 @@ namespace DesktopNote
                 int close = text.IndexOf(Mark, mid + 1);
                 if (close < 0) break;
                 string bits = text.Substring(mid + 1, close - mid - 1);
-                if (bits.Length == 0 || bits.Length % 8 != 0) {
-                    pos = mid + 1;
-                    continue;
-                }
-                byte[] bytes = new byte[bits.Length / 8];
-                bool valid = true;
-                for (int i = 0; i < bits.Length && valid; i += 8) {
-                    int value = 0;
-                    for (int j = 0; j < 8; j++) {
-                        char c = bits[i + j];
-                        if (c == ZeroChar) value <<= 1;
-                        else if (c == OneChar) value = (value << 1) | 1;
-                        else { valid = false; break; }
-                    }
-                    bytes[i / 8] = (byte)value;
-                }
-                if (!valid) {
+                string decoded;
+                if (!TryDecodeBits(bits, out decoded)) {
                     pos = mid + 1;
                     continue;
                 }
@@ -90,7 +135,7 @@ namespace DesktopNote
                 cell.DisplayEnd = mid;
                 cell.End = close + 1;
                 cell.Display = text.Substring(open + 1, mid - open - 1);
-                cell.Formula = Encoding.UTF8.GetString(bytes);
+                cell.Formula = decoded;
                 cells.Add(cell);
                 pos = close + 1;
             }

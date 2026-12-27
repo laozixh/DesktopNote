@@ -628,6 +628,7 @@ namespace DesktopNote
                 Dictionary<string, double> rateVars = GetRateVariables(win);
                 Dictionary<string, double> noteVars = FormulaCodec.ParseTextVariables(GetNoteText(win));
                 bool changed = false;
+                if (UpgradeLegacyCellEncoding(doc)) changed = true;
                 // keep formula references pointing to the same cells when text before them
                 // is added or removed (cell addresses shift)
                 List<CellToken> initialTokens;
@@ -673,6 +674,28 @@ namespace DesktopNote
             finally {
                 recalculating = false;
             }
+        }
+
+        /// <summary>
+        /// Rewrites formula cells saved with the old U+200B/U+200C bit encoding so they use
+        /// the compact, fast-rendering encoding (dragging a selection over old cells was slow).
+        /// </summary>
+        private static bool UpgradeLegacyCellEncoding(FlowDocument doc)
+        {
+            bool changed = false;
+            foreach (Run run in CollectRuns(doc)) {
+                string raw = run.Text;
+                List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(raw);
+                if (cells.Count == 0) continue;
+                var displays = new Dictionary<int, string>();
+                for (int i = 0; i < cells.Count; i++) displays[i] = cells[i].Display;
+                string rebuilt = RebuildRunWithDisplays(raw, cells, displays);
+                if (!string.Equals(raw, rebuilt, StringComparison.Ordinal)) {
+                    run.Text = rebuilt;
+                    changed = true;
+                }
+            }
+            return changed;
         }
 
         private static List<SnapshotToken> MakeSnapshot(List<CellToken> tokens, List<RunCellInfo> runCells)
