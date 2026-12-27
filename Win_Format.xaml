@@ -51,6 +51,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <ContentControl Grid.Column="0" Grid.Row="0" Grid.ColumnSpan="6">
@@ -157,7 +158,17 @@
                   Content="{StaticResource label_doubleclick_edit}" Click="DoubleClickEdit_Click"
                   ToolTip="{StaticResource tooltip_doubleclick_edit}" HorizontalAlignment="Left" VerticalAlignment="Center"
                   Margin="2,3,0,0"/>
-        <Button Grid.Column="0" Grid.Row="9" Grid.ColumnSpan="7" Content="{StaticResource button_add_partition}"
-                Click="AddPartition" ToolTip="{StaticResource tooltip_add_partition}" HorizontalAlignment="Stretch"/>
+        <UniformGrid Grid.Column="0" Grid.Row="9" Grid.ColumnSpan="7" Rows="1">
+            <Button Content="{StaticResource button_add_partition}" Click="AddPartition" ToolTip="{StaticResource tooltip_add_partition}"
+                    HorizontalAlignment="Stretch"/>
+            <Button Content="{StaticResource button_close_partition}" Click="ClosePartition" ToolTip="{StaticResource tooltip_close_partition}"
+                    HorizontalAlignment="Stretch"/>
+        </UniformGrid>
+        <UniformGrid Grid.Column="0" Grid.Row="10" Grid.ColumnSpan="7" Rows="1">
+            <Button Content="{StaticResource button_narrow_partition}" Click="NarrowPartition" ToolTip="{StaticResource tooltip_narrow_partition}"
+                    HorizontalAlignment="Stretch"/>
+            <Button Content="{StaticResource button_widen_partition}" Click="WidenPartition" ToolTip="{StaticResource tooltip_widen_partition}"
+                    HorizontalAlignment="Stretch"/>
+        </UniformGrid>
     </Grid>
 </l:RoundedWindow>

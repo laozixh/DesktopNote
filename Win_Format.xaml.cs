@@ -211,6 +211,24 @@ namespace DesktopNote
             MainWin.AddPartition();
         }
 
+        internal void ClosePartition(object sender, RoutedEventArgs e)
+        {
+            FadeOut();
+            MainWin.ClosePartition();
+        }
+
+        internal void NarrowPartition(object sender, RoutedEventArgs e)
+        {
+            FadeOut();
+            MainWin.AdjustPartitionWidth(-1);
+        }
+
+        internal void WidenPartition(object sender, RoutedEventArgs e)
+        {
+            FadeOut();
+            MainWin.AdjustPartitionWidth(1);
+        }
+
         #endregion
 
         private void CB_Font_SelectionChanged(object sender, SelectionChangedEventArgs e)

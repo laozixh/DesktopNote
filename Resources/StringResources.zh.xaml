@@ -42,6 +42,12 @@
     <sys:String x:Key="menu_rate_notice_on">开启全球汇率更新提示</sys:String>
     <sys:String x:Key="button_add_partition">添加分区</sys:String>
     <sys:String x:Key="tooltip_add_partition">在同一便签中新增一个并排分区（每个笔记单独保存）</sys:String>
+    <sys:String x:Key="button_close_partition">关闭分区</sys:String>
+    <sys:String x:Key="tooltip_close_partition">关闭光标所在的分区，内容会合并到相邻分区</sys:String>
+    <sys:String x:Key="button_narrow_partition">分区变窄</sys:String>
+    <sys:String x:Key="tooltip_narrow_partition">让光标所在的分区变窄（其他分区按比例补足宽度）</sys:String>
+    <sys:String x:Key="button_widen_partition">分区加宽</sys:String>
+    <sys:String x:Key="tooltip_widen_partition">让光标所在的分区变宽（其他分区按比例让出宽度）</sys:String>
     <sys:String x:Key="msgbox_about">软件版本：{0}.
 编辑功能可通过快捷键或者菜单访问。
 使用Ctrl + 鼠标滚轮来更改文字大小。

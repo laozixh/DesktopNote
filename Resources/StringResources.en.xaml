@@ -42,6 +42,12 @@
     <sys:String x:Key="menu_rate_notice_on">Enable Global Rate Update Notifications</sys:String>
     <sys:String x:Key="button_add_partition">Add Partition</sys:String>
     <sys:String x:Key="tooltip_add_partition">Add a side-by-side partition to this note (saved per note)</sys:String>
+    <sys:String x:Key="button_close_partition">Close Partition</sys:String>
+    <sys:String x:Key="tooltip_close_partition">Close the partition containing the caret; its content is merged into a neighboring partition</sys:String>
+    <sys:String x:Key="button_narrow_partition">Narrow Partition</sys:String>
+    <sys:String x:Key="tooltip_narrow_partition">Narrow the partition containing the caret (other partitions share the freed width)</sys:String>
+    <sys:String x:Key="button_widen_partition">Widen Partition</sys:String>
+    <sys:String x:Key="tooltip_widen_partition">Widen the partition containing the caret (other partitions give up width proportionally)</sys:String>
     <sys:String x:Key="msgbox_about">App version: {0}.
 Available editing features can be accessd from menu or keyboard combination.
 Use Ctrl + mouse wheel to change font size.

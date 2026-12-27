@@ -97,6 +97,7 @@
     <Compile Include="RateNotice.cs" />
     <Compile Include="FormulaCodec.cs" />
     <Compile Include="FormulaManager.cs" />
+    <Compile Include="PartitionManager.cs" />
     <Compile Include="FormulaInputGuard.cs" />
     <Compile Include="Win_Formula.xaml.cs">
       <DependentUpon>Win_Formula.xaml</DependentUpon>
