@@ -130,7 +130,14 @@ namespace DesktopNote
                     int start = index;
                     index++;
                     while (index < text.Length && (char.IsLetterOrDigit(text[index]) || text[index] == '_') && text[index] != '兑') index++;
-                    return new Token { Kind = TokKind.Identifier, Text = text.Substring(start, index - start) };
+                    string word = text.Substring(start, index - start);
+                    // "B4EUR兑USA": allow a cell address followed directly by a currency alias.
+                    int addressLength = LeadingAddressLength(word);
+                    if (addressLength > 0 && addressLength < word.Length && word[addressLength] != '_') {
+                        index = start + addressLength;
+                        word = word.Substring(0, addressLength);
+                    }
+                    return new Token { Kind = TokKind.Identifier, Text = word };
                 }
                 if (c == '#') {
                     int start = index;
@@ -173,6 +180,22 @@ namespace DesktopNote
                         break;
                 }
                 throw new FormulaException("#SYNTAX");
+            }
+
+            private static int LeadingAddressLength(string word)
+            {
+                int i = 0;
+                while (i < word.Length && i < 3 && IsAsciiLetter(word[i])) i++;
+                if (i == 0) return 0;
+                int digitStart = i;
+                while (i < word.Length && word[i] >= '0' && word[i] <= '9') i++;
+                if (i == digitStart) return 0;
+                return i;
+            }
+
+            private static bool IsAsciiLetter(char c)
+            {
+                return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
             }
         }
 

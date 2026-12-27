@@ -407,7 +407,7 @@ namespace DesktopNote
         }
 
         private static readonly Regex AddressRefRegex = new Regex(
-            @"(?<![A-Za-z0-9_])[A-Za-z]{1,3}\d+(?![A-Za-z0-9_])",
+            @"(?<![A-Za-z0-9_])[A-Za-z]{1,3}\d+(?![0-9_])",
             RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         // A deleted reference is kept as "#REF!(A1)" so it can be restored automatically
@@ -417,7 +417,7 @@ namespace DesktopNote
             RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         private static readonly Regex AddressOrBrokenRefRegex = new Regex(
-            @"#REF!\([A-Za-z]{1,3}\d+\)|(?<![A-Za-z0-9_])[A-Za-z]{1,3}\d+(?![A-Za-z0-9_])",
+            @"#REF!\([A-Za-z]{1,3}\d+\)|(?<![A-Za-z0-9_])[A-Za-z]{1,3}\d+(?![0-9_])",
             RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
         // Formula text with "#REF!(A1)" placeholders neutralised, for dependency/self-reference scans.

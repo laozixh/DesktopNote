@@ -144,8 +144,14 @@ namespace DesktopNote
             string id = sp > 0 ? item.Substring(0, sp) : item;
             int start = TB_Formula.SelectionStart;
             int len = TB_Formula.SelectionLength;
-            TB_Formula.Text = TB_Formula.Text.Remove(start, len).Insert(start, id);
-            TB_Formula.CaretIndex = start + id.Length;
+            string text = TB_Formula.Text ?? "";
+            string insert = id;
+            if (start > 0 && start <= text.Length &&
+                (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] == '_') &&
+                id.Length > 0 && (char.IsLetterOrDigit(id[0]) || id[0] == '_'))
+                insert = " " + id;
+            TB_Formula.Text = text.Remove(start, len).Insert(start, insert);
+            TB_Formula.CaretIndex = start + insert.Length;
             TB_Formula.SelectionLength = 0;
             TB_Formula.Focus();
             loading = true;

@@ -525,11 +525,19 @@ namespace DesktopNote
             if (start < 0) start = text.Length;
             if (start > text.Length) start = text.Length;
             if (len < 0 || len > text.Length - start) len = 0;
-            TB_InlineFormula.Text = text.Remove(start, len).Insert(start, reference);
-            TB_InlineFormula.CaretIndex = start + reference.Length;
+            string insert = reference;
+            if (start > 0 && IsReferenceWordChar(text[start - 1]) && IsReferenceWordChar(reference[0]))
+                insert = " " + reference;
+            TB_InlineFormula.Text = text.Remove(start, len).Insert(start, insert);
+            TB_InlineFormula.CaretIndex = start + insert.Length;
             TB_InlineFormula.SelectionLength = 0;
             TB_InlineFormula.Focus();
             UpdateInlinePreview();
+        }
+
+        private static bool IsReferenceWordChar(char c)
+        {
+            return char.IsLetterOrDigit(c) || c == '_';
         }
 
         private string ResolveInlineReferenceAt(TextPointer pos)
