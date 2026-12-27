@@ -1,10 +1,6 @@
 # DesktopNote
 The only **simple** yet **rich-featured** desktop note app you'll ever need for your PC.
 
-## Download
-[![GitHub release (latest SemVer)](https://img.shields.io/github/v/release/changbowen/DesktopNote)](https://github.com/changbowen/DesktopNote/releases/latest/download/DesktopNote.zip)
-
-
 ## Screenshot
 <img src="https://i.imgur.com/1DdJ4Sr.png" alt=""/>
 
