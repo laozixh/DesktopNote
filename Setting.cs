@@ -209,6 +209,18 @@ namespace DesktopNote
             }
         }
 
+        private bool excel_rate_enabled = true;
+        [NoteSetting]
+        internal bool ExcelRateEnabled
+        {
+            get => excel_rate_enabled;
+            set {
+                if (excel_rate_enabled == value) return;
+                excel_rate_enabled = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExcelRateEnabled)));
+            }
+        }
+
         private bool freecanvas_mode = false;
         [NoteSetting]
         internal bool FreeCanvasMode
@@ -268,6 +280,7 @@ namespace DesktopNote
                 PaperColor = refSetting.PaperColor;
                 FormulaVariables = refSetting.FormulaVariables;
                 DoubleClickEdit = refSetting.DoubleClickEdit;
+                ExcelRateEnabled = refSetting.ExcelRateEnabled;
                 // 自由排版模式与容器布局按笔记单独控制：新笔记不继承参照笔记的自由排版状态
                 FreeCanvasMode = false;
                 FreeCanvasData = "";
@@ -304,6 +317,7 @@ namespace DesktopNote
             PaperColor = (Color)ColorConverter.ConvertFromString("#FFFFF7C5");
             FormulaVariables = "";
             DoubleClickEdit = true;
+            ExcelRateEnabled = true;
             FreeCanvasMode = false;
             FreeCanvasData = "";
             FreeCanvasBaseHash = "";
@@ -322,9 +336,11 @@ namespace DesktopNote
         internal void Parse(string content)
         {
             var root = XElement.Parse(content);
+            bool hasExcelRateEnabled = false;
             foreach (var ele in root.Elements()) {
                 var info = typeof(Setting).GetProperty(ele.Name.LocalName, flags);
                 if (info == null) continue;
+                if (ele.Name.LocalName == nameof(ExcelRateEnabled)) hasExcelRateEnabled = true;
                 switch (ele.Name.LocalName) {
                     case nameof(Win_Size):
                         info.SetValue(this, Size.Parse(ele.Value));
@@ -334,6 +350,7 @@ namespace DesktopNote
                         break;
                     case nameof(AutoDock):
                     case nameof(DoubleClickEdit):
+                    case nameof(ExcelRateEnabled):
                     case nameof(FreeCanvasMode):
                         info.SetValue(this, bool.Parse(ele.Value));
                         break;
@@ -354,6 +371,9 @@ namespace DesktopNote
                         break;
                 }
             }
+            // 旧版本没有按笔记保存 Excel 开关，沿用旧全局开关的值作为迁移默认值
+            if (!hasExcelRateEnabled)
+                ExcelRateEnabled = global::DesktopNote.Properties.Settings.Default.ExcelRateModuleEnabled;
         }
 
 

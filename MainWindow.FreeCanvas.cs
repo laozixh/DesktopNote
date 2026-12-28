@@ -61,6 +61,11 @@ namespace DesktopNote
             return controller != null && controller.ModeActive;
         }
 
+        internal bool IsExcelRateEnabled
+        {
+            get { return CurrentSetting != null && CurrentSetting.ExcelRateEnabled; }
+        }
+
         internal RichTextBox GetFreeCanvasTargetEditor()
         {
             FreeCanvasController controller = GetFreeCanvasController();
@@ -79,7 +84,7 @@ namespace DesktopNote
 
         internal void SetFreeCanvasMode(bool enabled)
         {
-            if (enabled && ExcelRateModule.Enabled) return;
+            if (enabled && IsExcelRateEnabled) return;
             FreeCanvasController controller = GetFreeCanvasController();
             if (controller == null) return;
             if (enabled == CurrentSetting.FreeCanvasMode && controller.ModeActive == enabled) return;
@@ -115,10 +120,9 @@ namespace DesktopNote
         internal void InitializeFreeCanvasFromSetting()
         {
             if (!CurrentSetting.FreeCanvasMode) return;
-            if (ExcelRateModule.Enabled) {
-                CurrentSetting.FreeCanvasMode = false;
-                return;
-            }
+            // 旧版本可能把全局 Excel 开关和自由排版模式同时设为开启；
+            // 按笔记迁移时优先保留自由排版模式，并关闭该笔记的 Excel 模式。
+            if (CurrentSetting.ExcelRateEnabled) CurrentSetting.ExcelRateEnabled = false;
             FreeCanvasController controller = GetFreeCanvasController();
             if (controller == null) return;
             bool loaded = !string.IsNullOrEmpty(CurrentSetting.FreeCanvasData) &&

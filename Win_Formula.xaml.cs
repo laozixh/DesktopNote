@@ -294,7 +294,7 @@ namespace DesktopNote
                 if (!ApplyVariables(false, false)) return;
                 Dictionary<string, double> lineVars = FormulaManager.GetVariables(MainWin);
                 string lineError;
-                if (!FormulaManager.TryApplyLineFormula(lineTarget, lineExpectedText, formula, lineVars, out lineError)) {
+                if (!FormulaManager.TryApplyLineFormula(lineTarget, lineExpectedText, formula, lineVars, out lineError, MainWin)) {
                     SetStatus(string.Format(Str("status_formula_error"), lineError));
                     return;
                 }
@@ -308,7 +308,7 @@ namespace DesktopNote
             Dictionary<string, double> vars = FormulaManager.GetVariables(MainWin);
             string error;
             bool ok;
-            if (targetRun != null) ok = FormulaManager.TryUpdate(targetRun, targetCellIndex, formula, vars, out error);
+            if (targetRun != null) ok = FormulaManager.TryUpdate(targetRun, targetCellIndex, formula, vars, out error, MainWin);
             else ok = FormulaManager.TryInsert(MainWin, formula, vars, out error);
             if (!ok) {
                 SetStatus(string.Format(Str("status_formula_error"), error));

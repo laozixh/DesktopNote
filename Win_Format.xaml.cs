@@ -180,10 +180,10 @@ namespace DesktopNote
             }
         }
 
-        /// <summary>Reflect the Excel/global-rate module master switch in this window.</summary>
+        /// <summary>Reflect the Excel/global-rate module switch of the current note.</summary>
         internal void SyncModuleControls()
         {
-            bool enabled = ExcelRateModule.Enabled;
+            bool enabled = MainWin != null && MainWin.IsExcelRateEnabled;
             if (CB_ExcelRateModule != null) CB_ExcelRateModule.IsChecked = enabled;
             if (Btn_Formula != null) Btn_Formula.IsEnabled = enabled;
             if (CB_DoubleClickEdit != null) CB_DoubleClickEdit.IsEnabled = enabled;
@@ -192,22 +192,17 @@ namespace DesktopNote
         private void ExcelRateModule_Click(object sender, RoutedEventArgs e)
         {
             bool enabled = CB_ExcelRateModule.IsChecked == true;
-            if (enabled && AnyFreeCanvasNoteActive()) {
+            if (enabled && MainWin != null && (MainWin.IsFreeCanvasModeActive() || MainWin.CurrentSetting.FreeCanvasMode)) {
                 Helpers.MsgBox("msgbox_free_canvas_excel_conflict");
-                CB_ExcelRateModule.IsChecked = ExcelRateModule.Enabled;
+                CB_ExcelRateModule.IsChecked = MainWin.CurrentSetting.ExcelRateEnabled;
                 return;
             }
-            ExcelRateModule.SetEnabled(enabled);
-        }
-
-        private static bool AnyFreeCanvasNoteActive()
-        {
-            if (App.MainWindows == null) return false;
-            foreach (MainWindow win in App.MainWindows) {
-                if (win != null && (win.IsFreeCanvasModeActive() ||
-                    (win.CurrentSetting != null && win.CurrentSetting.FreeCanvasMode))) return true;
+            if (MainWin == null) return;
+            if (!ExcelRateModule.SetEnabledFor(MainWin, enabled)) {
+                Helpers.MsgBox("msgbox_free_canvas_excel_conflict");
             }
-            return false;
+            CB_ExcelRateModule.IsChecked = MainWin.CurrentSetting.ExcelRateEnabled;
+            SyncModuleControls();
         }
 
         #region Menu Events
@@ -366,7 +361,7 @@ namespace DesktopNote
 
         internal void Formula(object sender, RoutedEventArgs e)
         {
-            if (!ExcelRateModule.Enabled) return;
+            if (MainWin == null || !MainWin.IsExcelRateEnabled) return;
             FadeOut();
             MainWin.OpenFormulaEditor();
         }
@@ -481,7 +476,7 @@ namespace DesktopNote
         private void FreeCanvasMode_Click(object sender, RoutedEventArgs e)
         {
             bool enabled = CB_FreeCanvasMode.IsChecked == true;
-            if (enabled && ExcelRateModule.Enabled) {
+            if (enabled && MainWin != null && MainWin.IsExcelRateEnabled) {
                 Helpers.MsgBox("msgbox_free_canvas_excel_conflict");
                 CB_FreeCanvasMode.IsChecked = MainWin.CurrentSetting.FreeCanvasMode;
                 return;

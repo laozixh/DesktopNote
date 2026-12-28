@@ -375,7 +375,7 @@ namespace DesktopNote
 
         internal void OpenFormulaEditor()
         {
-            if (!ExcelRateModule.Enabled) return;
+            if (!IsExcelRateEnabled) return;
             if (App.FormatWindow != null && App.FormatWindow.Opacity == 1) App.FormatWindow.FadeOut();
             Run hitRun;
             int hitIndex;
@@ -433,7 +433,7 @@ namespace DesktopNote
 
         private void OpenFormulaAtPosition(TextPointer pos)
         {
-            if (!ExcelRateModule.Enabled) return;
+            if (!IsExcelRateEnabled) return;
             if (App.FormatWindow != null && App.FormatWindow.Opacity == 1) App.FormatWindow.FadeOut();
             // 优先使用当前选中的内容（选中的数字或公式格子）
             if (!RTB_Main.Selection.IsEmpty) {
@@ -486,7 +486,7 @@ namespace DesktopNote
         /// <summary>Open the inline formula bar docked at the bottom of this note (no popup window).</summary>
         internal void BeginInlineFormula(Run run, int cellIndex, TextRange lineTarget, string lineAmount, string lineExpected)
         {
-            if (!ExcelRateModule.Enabled) return;
+            if (!IsExcelRateEnabled) return;
             if (Pnl_Formula == null || TB_InlineFormula == null) return;
             FormulaManager.CloseFormulaWindow();
             inlineTargetRun = run;
@@ -671,7 +671,7 @@ namespace DesktopNote
 
         private void ApplyInlineFormula()
         {
-            if (!ExcelRateModule.Enabled) { EndInlineFormula(); return; }
+            if (!IsExcelRateEnabled) { EndInlineFormula(); return; }
             string formula = TB_InlineFormula.Text == null ? "" : TB_InlineFormula.Text.Trim();
             if (formula.StartsWith("=", StringComparison.Ordinal)) formula = formula.Substring(1).Trim();
             if (formula.Length == 0) {
@@ -690,7 +690,7 @@ namespace DesktopNote
             if (inlineLineTarget != null) {
                 Dictionary<string, double> lineVars = FormulaManager.GetVariables(this);
                 string lineError;
-                if (!FormulaManager.TryApplyLineFormula(inlineLineTarget, inlineLineExpectedText, formula, lineVars, out lineError)) {
+                if (!FormulaManager.TryApplyLineFormula(inlineLineTarget, inlineLineExpectedText, formula, lineVars, out lineError, this)) {
                     ShowInlineError(lineError);
                     return;
                 }
@@ -703,7 +703,7 @@ namespace DesktopNote
             Dictionary<string, double> vars = FormulaManager.GetVariables(this);
             string error;
             bool ok;
-            if (inlineTargetRun != null) ok = FormulaManager.TryUpdate(inlineTargetRun, inlineTargetCellIndex, formula, vars, out error);
+            if (inlineTargetRun != null) ok = FormulaManager.TryUpdate(inlineTargetRun, inlineTargetCellIndex, formula, vars, out error, this);
             else ok = FormulaManager.TryInsert(this, formula, vars, out error);
             if (!ok) {
                 ShowInlineError(error);
@@ -736,7 +736,7 @@ namespace DesktopNote
         private void HandleMouseDoubleClick(TextPointer pos)
         {
             if (pos == null) return;
-            if (!ExcelRateModule.Enabled) {
+            if (!IsExcelRateEnabled) {
                 SelectSpaceDelimited(pos);
                 return;
             }
@@ -1068,7 +1068,7 @@ namespace DesktopNote
         {
             if (e.ChangedButton == MouseButton.Left && e.ClickCount == 1 &&
                 Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && !IsInlineFormulaOpen &&
-                ExcelRateModule.Enabled) {
+                IsExcelRateEnabled) {
                 TextPointer pos = RTB_Main.GetPositionFromPoint(e.GetPosition(RTB_Main), true);
                 e.Handled = true;
                 OpenFormulaAtPosition(pos);
@@ -1230,6 +1230,10 @@ namespace DesktopNote
                 Close(true); return;
             }
 
+            // 同一条便签不能同时开启自由排版和 Excel 模式；旧数据以自由排版模式优先。
+            if (CurrentSetting.FreeCanvasMode && CurrentSetting.ExcelRateEnabled)
+                CurrentSetting.ExcelRateEnabled = false;
+
             //save when settings changed
             CurrentSetting.PropertyChanged += CurrentSetting_PropertyChanged;
 
@@ -1388,7 +1392,6 @@ namespace DesktopNote
 
         private void TM_RateNotice_Click(object sender, RoutedEventArgs e)
         {
-            if (!ExcelRateModule.Enabled) return;
             global::DesktopNote.Properties.Settings.Default.RateNoticeEnabled = !global::DesktopNote.Properties.Settings.Default.RateNoticeEnabled;
             global::DesktopNote.Properties.Settings.Default.Save();
             UpdateTrayRateNoticeMenu();
@@ -1396,15 +1399,14 @@ namespace DesktopNote
 
         private void UpdateTrayRateNoticeMenu()
         {
-            bool moduleEnabled = ExcelRateModule.Enabled;
             bool noticesEnabled = global::DesktopNote.Properties.Settings.Default.RateNoticeEnabled;
-            RateFeed.NoticesEnabled = moduleEnabled && noticesEnabled;
+            RateFeed.NoticesEnabled = noticesEnabled;
             if (App.TrayIcon != null && App.TrayIcon.ContextMenu != null) {
                 foreach (object item in App.TrayIcon.ContextMenu.Items) {
                     MenuItem mi = item as MenuItem;
                     if (mi != null && string.Equals(mi.Tag as string, "rate_notice", StringComparison.Ordinal)) {
                         mi.Header = StrRes(noticesEnabled ? "menu_rate_notice_off" : "menu_rate_notice_on");
-                        mi.IsEnabled = moduleEnabled;
+                        mi.IsEnabled = true;
                     }
                 }
             }
