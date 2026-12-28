@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -270,7 +271,12 @@ namespace DesktopNote
         internal bool TryDockBackToEdge()
         {
             if (CurrentSetting == null || !CurrentSetting.AutoDock) return false;
-            if (DockedTo != DockStatus.None || !LastDockedTo.Docked()) return false;
+            if (!LastDockedTo.Docked()) return false;
+            if (DockedTo != DockStatus.None && DockedTo != DockStatus.Docking) return false;
+            if (DockedTo == DockStatus.Docking) {
+                BeginAnimation(DockedToProperty, null);
+                DockedTo = DockStatus.None;
+            }
             if (UndockTimer != null) {
                 UndockTimer.Stop();
                 UndockTimer = null;
@@ -292,6 +298,59 @@ namespace DesktopNote
                 if (win != null) win.TryDockBackToEdge();
             }
         }
+
+        #region Global Escape dock hook
+        private const int WH_KEYBOARD_LL = 13;
+        private const int WM_KEYDOWN = 0x0100;
+        private const int VK_ESCAPE = 0x1B;
+        private static IntPtr escapeHook = IntPtr.Zero;
+        private static WinAPI.LowLevelKeyboardProc escapeHookProc;
+
+        private static bool AnyExpandedDockedNote()
+        {
+            if (App.MainWindows == null) return false;
+            for (int i = 0; i < App.MainWindows.Count; i++) {
+                MainWindow win = App.MainWindows[i];
+                if (win == null || win.CurrentSetting == null || !win.CurrentSetting.AutoDock) continue;
+                if (!win.LastDockedTo.Docked()) continue;
+                if (win.DockedTo == DockStatus.None || win.DockedTo == DockStatus.Docking) return true;
+            }
+            return false;
+        }
+
+        internal static void InstallEscapeHook()
+        {
+            if (escapeHook != IntPtr.Zero) return;
+            escapeHookProc = EscapeHookCallback;
+            escapeHook = WinAPI.SetWindowsHookEx(WH_KEYBOARD_LL, escapeHookProc, WinAPI.GetModuleHandle(null), 0);
+        }
+
+        internal static void UninstallEscapeHook()
+        {
+            if (escapeHook != IntPtr.Zero) {
+                WinAPI.UnhookWindowsHookEx(escapeHook);
+                escapeHook = IntPtr.Zero;
+            }
+            escapeHookProc = null;
+        }
+
+        private static IntPtr EscapeHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+        {
+            if (nCode >= 0 && wParam == (IntPtr)WM_KEYDOWN && Marshal.ReadInt32(lParam) == VK_ESCAPE) {
+                try {
+                    IntPtr fg = WinAPI.GetForegroundWindow();
+                    uint pid = 0;
+                    if (fg != IntPtr.Zero) WinAPI.GetWindowThreadProcessId(fg, out pid);
+                    if (pid != (uint)Process.GetCurrentProcess().Id && AnyExpandedDockedNote()) {
+                        Application app = Application.Current;
+                        if (app != null) app.Dispatcher.BeginInvoke(new Action(DockAllExpandedNotes));
+                    }
+                }
+                catch { }
+            }
+            return WinAPI.CallNextHookEx(escapeHook, nCode, wParam, lParam);
+        }
+        #endregion
 
         #region Undock shortcut
         private const int UndockHotkeyId = 0x4E55;
