@@ -3,11 +3,19 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
 using System.Windows.Documents;
+using System.Windows.Input;
 
 namespace DesktopNote
 {
     public partial class MainWindow
     {
+        private void FreeCanvas_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            // 在画布空白处右键也能打开格式/模式窗口，方便关闭自由排版模式
+            ShowFormatWindowFromCanvas();
+            e.Handled = true;
+        }
+
         private FreeCanvasController freeCanvasController;
 
         private FreeCanvasController GetFreeCanvasController()
