@@ -1,12 +1,6 @@
 # DesktopNote
 The only **simple** yet **rich-featured** desktop note app you'll ever need for your PC.
 
-## Download
-[![GitHub release (latest SemVer)](https://img.shields.io/github/v/release/changbowen/DesktopNote)](https://github.com/changbowen/DesktopNote/releases/latest/download/DesktopNote.zip)
-
-If you really like it [![PayPal](https://img.shields.io/badge/%24-PayPal-blue.svg)](https://www.paypal.me/BowenChang) or [支付宝](https://user-images.githubusercontent.com/15975872/29361889-175fef58-82bc-11e7-9e3b-ed3c748456b8.png)
-
-
 ## Screenshot
 <img src="https://i.imgur.com/1DdJ4Sr.png" alt=""/>
 
@@ -38,4 +32,3 @@ If you really like it [![PayPal](https://img.shields.io/badge/%24-PayPal-blue.sv
 - 原作者：Bowen Chang（GitHub：[@changbowen](https://github.com/changbowen)）
 - 原项目：[changbowen/DesktopNote](https://github.com/changbowen/DesktopNote)
 - 本仓库（[laozixh/DesktopNote](https://github.com/laozixh/DesktopNote)）是在原项目基础上修改和扩展的版本，新增功能见上文。
-- 支持原作者：[PayPal](https://www.paypal.me/BowenChang)
