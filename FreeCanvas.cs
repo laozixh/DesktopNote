@@ -278,6 +278,7 @@ namespace DesktopNote
             Editor.Document.PagePadding = new Thickness(0);
 
             BuildEditorContextMenu();
+            EmojiAdorner.Ensure(Editor);
 
             // ---- 左右边框调整宽度（不显示 8 格手柄） ----
             leftGrip = CreateGrip(true);

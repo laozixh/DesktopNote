@@ -1251,6 +1251,7 @@ namespace DesktopNote
             RTB_Main.CaretBrush = new SolidColorBrush(CurrentSetting.FontColor);
             RTB_Main.Background = new SolidColorBrush(CurrentSetting.BackColor);
             Rec_BG.Fill = new SolidColorBrush(CurrentSetting.PaperColor);
+            EmojiAdorner.Ensure(RTB_Main);
 
             if (App.FormatWindow == null) {
                 App.FormatWindow = new Win_Format(this);
