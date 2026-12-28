@@ -296,6 +296,7 @@ namespace DesktopNote
                 UpdateChrome();
             };
             Editor.LostKeyboardFocus += delegate {
+                ClearSelection();
                 UpdateChrome();
                 ScheduleRemoveIfEmpty();
             };
@@ -443,6 +444,21 @@ namespace DesktopNote
         private void ActivateItem()
         {
             if (activateRequested != null) activateRequested(this);
+        }
+
+        internal void ClearSelection()
+        {
+            try {
+                if (Editor == null || Editor.Selection == null || Editor.Selection.IsEmpty) return;
+                TextPointer caret = Editor.CaretPosition;
+                Editor.Selection.Select(caret, caret);
+            }
+            catch { }
+        }
+
+        internal bool IsSourceInsideRoot(object source)
+        {
+            return IsDescendantOrSelf(Root, source);
         }
 
         internal void UpdateChrome()
@@ -788,6 +804,18 @@ namespace DesktopNote
             var list = new List<RichTextBox>();
             foreach (FreeCanvasItem item in items) list.Add(item.Editor);
             return list;
+        }
+
+        internal void ClearSelectionsOutside(object source)
+        {
+            foreach (FreeCanvasItem item in items) {
+                if (source == null || !item.IsSourceInsideRoot(source)) item.ClearSelection();
+            }
+        }
+
+        internal void ClearAllSelections()
+        {
+            foreach (FreeCanvasItem item in items) item.ClearSelection();
         }
 
         internal bool IsSourceInsideItem(object source)

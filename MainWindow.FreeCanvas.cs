@@ -22,12 +22,19 @@ namespace DesktopNote
         }
 
         private FreeCanvasController freeCanvasController;
+        private bool freeCanvasDeactivatedHooked;
 
         private FreeCanvasController GetFreeCanvasController()
         {
             if (freeCanvasController == null && FreeCanvas != null && RTB_Main != null) {
                 freeCanvasController = new FreeCanvasController(FreeCanvas, RTB_Main, TriggerAutoSave, ShowFormatWindowFromCanvas);
                 freeCanvasController.AttachScrollViewer(FreeCanvasScroll);
+                if (!freeCanvasDeactivatedHooked) {
+                    freeCanvasDeactivatedHooked = true;
+                    Deactivated += delegate {
+                        if (freeCanvasController != null) freeCanvasController.ClearAllSelections();
+                    };
+                }
             }
             return freeCanvasController;
         }
@@ -65,6 +72,11 @@ namespace DesktopNote
 
         private void Win_Main_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
+            if (e.ChangedButton == MouseButton.Left) {
+                FreeCanvasController controller = GetFreeCanvasController();
+                if (controller != null && controller.ModeActive)
+                    controller.ClearSelectionsOutside(e.OriginalSource);
+            }
             if (e.ChangedButton == MouseButton.Left && App.FormatWindow != null && App.FormatWindow.Opacity == 1)
                 App.FormatWindow.FadeOut();
         }
