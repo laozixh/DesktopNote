@@ -79,6 +79,7 @@ namespace DesktopNote
 
         internal void SetFreeCanvasMode(bool enabled)
         {
+            if (enabled && ExcelRateModule.Enabled) return;
             FreeCanvasController controller = GetFreeCanvasController();
             if (controller == null) return;
             if (enabled == CurrentSetting.FreeCanvasMode && controller.ModeActive == enabled) return;
@@ -114,6 +115,10 @@ namespace DesktopNote
         internal void InitializeFreeCanvasFromSetting()
         {
             if (!CurrentSetting.FreeCanvasMode) return;
+            if (ExcelRateModule.Enabled) {
+                CurrentSetting.FreeCanvasMode = false;
+                return;
+            }
             FreeCanvasController controller = GetFreeCanvasController();
             if (controller == null) return;
             bool loaded = !string.IsNullOrEmpty(CurrentSetting.FreeCanvasData) &&

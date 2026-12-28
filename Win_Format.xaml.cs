@@ -191,7 +191,23 @@ namespace DesktopNote
 
         private void ExcelRateModule_Click(object sender, RoutedEventArgs e)
         {
-            ExcelRateModule.SetEnabled(CB_ExcelRateModule.IsChecked == true);
+            bool enabled = CB_ExcelRateModule.IsChecked == true;
+            if (enabled && AnyFreeCanvasNoteActive()) {
+                Helpers.MsgBox("msgbox_free_canvas_excel_conflict");
+                CB_ExcelRateModule.IsChecked = ExcelRateModule.Enabled;
+                return;
+            }
+            ExcelRateModule.SetEnabled(enabled);
+        }
+
+        private static bool AnyFreeCanvasNoteActive()
+        {
+            if (App.MainWindows == null) return false;
+            foreach (MainWindow win in App.MainWindows) {
+                if (win != null && (win.IsFreeCanvasModeActive() ||
+                    (win.CurrentSetting != null && win.CurrentSetting.FreeCanvasMode))) return true;
+            }
+            return false;
         }
 
         #region Menu Events
@@ -465,6 +481,11 @@ namespace DesktopNote
         private void FreeCanvasMode_Click(object sender, RoutedEventArgs e)
         {
             bool enabled = CB_FreeCanvasMode.IsChecked == true;
+            if (enabled && ExcelRateModule.Enabled) {
+                Helpers.MsgBox("msgbox_free_canvas_excel_conflict");
+                CB_FreeCanvasMode.IsChecked = MainWin.CurrentSetting.FreeCanvasMode;
+                return;
+            }
             MainWin.SetFreeCanvasMode(enabled);
         }
     }

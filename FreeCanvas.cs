@@ -389,20 +389,11 @@ namespace DesktopNote
 
         private void BuildEditorContextMenu()
         {
-            var menu = new ContextMenu();
-            var copy = new MenuItem { Header = Res("free_canvas_copy", "复制 / Copy"), Command = ApplicationCommands.Copy, CommandTarget = Editor };
-            var cut = new MenuItem { Header = Res("free_canvas_cut", "剪切 / Cut"), Command = ApplicationCommands.Cut, CommandTarget = Editor };
-            var paste = new MenuItem { Header = Res("free_canvas_paste", "粘贴 / Paste"), Command = ApplicationCommands.Paste, CommandTarget = Editor };
-            var selectAll = new MenuItem { Header = Res("free_canvas_select_all", "全选 / Select all"), Command = ApplicationCommands.SelectAll, CommandTarget = Editor };
-            var delete = new MenuItem { Header = deleteTooltip, CommandTarget = Editor };
-            delete.Click += delegate { if (deleteRequested != null) deleteRequested(this); };
-            menu.Items.Add(copy);
-            menu.Items.Add(cut);
-            menu.Items.Add(paste);
-            menu.Items.Add(selectAll);
-            menu.Items.Add(new Separator());
-            menu.Items.Add(delete);
-            Editor.ContextMenu = menu;
+            // 容器内右键统一打开格式窗口，不再弹出 WPF 默认/容器菜单
+            Editor.ContextMenu = new ContextMenu();
+            Editor.ContextMenuOpening += delegate(object s, ContextMenuEventArgs e) { e.Handled = true; };
+            titleEditor.ContextMenu = new ContextMenu();
+            titleEditor.ContextMenuOpening += delegate(object s, ContextMenuEventArgs e) { e.Handled = true; };
 
             Editor.CommandBindings.Add(new CommandBinding(ApplicationCommands.Copy,
                 delegate(object s, ExecutedRoutedEventArgs e) { CopySelection(); e.Handled = true; },
