@@ -31,7 +31,91 @@ namespace DesktopNote
         public void UpdateTargets(MainWindow mainwin)
         {
             MainWin = mainwin;
-            RTB_Main = mainwin.RTB_Main;
+            RichTextBox activeEditor = mainwin != null ? mainwin.GetFreeCanvasTargetEditor() : null;
+            RTB_Main = activeEditor ?? (mainwin != null ? mainwin.RTB_Main : null);
+        }
+
+        private bool IsFreeCanvasActive
+        {
+            get { return MainWin != null && MainWin.IsFreeCanvasModeActive(); }
+        }
+
+        private void ForEachFreeCanvasEditor(Action<RichTextBox> action)
+        {
+            if (!IsFreeCanvasActive || action == null) return;
+            foreach (RichTextBox editor in MainWin.GetFreeCanvasEditors()) action(editor);
+        }
+
+        private static void ApplyToWholeDocument(RichTextBox editor, DependencyProperty property, object value)
+        {
+            if (editor == null || editor.Document == null) return;
+            var range = new TextRange(editor.Document.ContentStart, editor.Document.ContentEnd);
+            range.ApplyPropertyValue(property, value);
+        }
+
+        private void ApplyFontColor(Color color)
+        {
+            var brush = new SolidColorBrush(color);
+            if (RTB_Main != null && !RTB_Main.Selection.IsEmpty) {
+                RTB_Main.Selection.ApplyPropertyValue(TextElement.ForegroundProperty, brush);
+                return;
+            }
+            if (IsFreeCanvasActive) {
+                ForEachFreeCanvasEditor(delegate(RichTextBox editor) {
+                    editor.Foreground = brush;
+                    editor.CaretBrush = brush;
+                    ApplyToWholeDocument(editor, TextElement.ForegroundProperty, brush);
+                });
+                if (MainWin.RTB_Main != null) {
+                    MainWin.RTB_Main.Foreground = brush;
+                    MainWin.RTB_Main.CaretBrush = brush;
+                }
+                MainWin.CurrentSetting.FontColor = color;
+                return;
+            }
+            if (RTB_Main != null) {
+                RTB_Main.Foreground = brush;
+                RTB_Main.CaretBrush = brush;
+                MainWin.CurrentSetting.FontColor = color;
+            }
+        }
+
+        private void ApplyBackColor(Color color)
+        {
+            var brush = new SolidColorBrush(color);
+            if (RTB_Main != null && !RTB_Main.Selection.IsEmpty) {
+                RTB_Main.Selection.ApplyPropertyValue(TextElement.BackgroundProperty, brush);
+                return;
+            }
+            if (IsFreeCanvasActive) {
+                ForEachFreeCanvasEditor(delegate(RichTextBox editor) {
+                    editor.Background = brush;
+                });
+                if (MainWin.RTB_Main != null) MainWin.RTB_Main.Background = brush;
+                MainWin.CurrentSetting.BackColor = color;
+                return;
+            }
+            if (RTB_Main != null) {
+                RTB_Main.Background = brush;
+                MainWin.CurrentSetting.BackColor = color;
+            }
+        }
+
+        private void AdjustWholeNoteFontSize(double delta)
+        {
+            if (MainWin == null) return;
+            ForEachFreeCanvasEditor(delegate(RichTextBox editor) {
+                double current = (!double.IsNaN(editor.FontSize) && editor.FontSize > 0) ? editor.FontSize : 12;
+                double next = current + delta;
+                if (next < 1) next = 1;
+                editor.FontSize = next;
+                ApplyToWholeDocument(editor, TextElement.FontSizeProperty, next);
+            });
+            if (MainWin.RTB_Main != null && !double.IsNaN(MainWin.RTB_Main.FontSize) && MainWin.RTB_Main.FontSize > 0) {
+                double next = MainWin.RTB_Main.FontSize + delta;
+                if (next < 1) next = 1;
+                MainWin.RTB_Main.FontSize = next;
+            }
         }
 
         private void FB1_Loaded(object sender, RoutedEventArgs e)
@@ -65,21 +149,22 @@ namespace DesktopNote
             //load paper color
             ((Xceed.Wpf.Toolkit.ColorPicker)CP_Paper.Content).SelectedColor = MainWin.CurrentSetting.PaperColor;
 
-            if (!RTB_Main.Selection.IsEmpty) {
+            RichTextBox selectionBox = RTB_Main;
+            if (selectionBox != null && !selectionBox.Selection.IsEmpty) {
                 //load font
-                if (RTB_Main.Selection.GetPropertyValue(TextElement.FontFamilyProperty) is FontFamily caretfont)
+                if (selectionBox.Selection.GetPropertyValue(TextElement.FontFamilyProperty) is FontFamily caretfont)
                     App.FormatWindow.CB_Font.SelectedValue = caretfont.Source;
                 else //multiple fonts
                     App.FormatWindow.CB_Font.SelectedIndex = -1;
                 App.FormatWindow.CB_Font.ToolTip = (string)App.Res["tooltip_font_selection"];
                 //load font color
                 var fontcolorpicker = (Xceed.Wpf.Toolkit.ColorPicker)App.FormatWindow.CP_Font.Content;
-                if (RTB_Main.Selection.GetPropertyValue(TextElement.ForegroundProperty) is SolidColorBrush caretfontcolor)
+                if (selectionBox.Selection.GetPropertyValue(TextElement.ForegroundProperty) is SolidColorBrush caretfontcolor)
                     fontcolorpicker.SelectedColor = new Color?(caretfontcolor.Color);
                 else fontcolorpicker.SelectedColor = null;
                 //load back color
                 var backcolorpicker = (Xceed.Wpf.Toolkit.ColorPicker)App.FormatWindow.CP_Back.Content;
-                if (RTB_Main.Selection.GetPropertyValue(TextElement.BackgroundProperty) is SolidColorBrush caretbackcolor)
+                if (selectionBox.Selection.GetPropertyValue(TextElement.BackgroundProperty) is SolidColorBrush caretbackcolor)
                     backcolorpicker.SelectedColor = new Color?(caretbackcolor.Color);
                 else backcolorpicker.SelectedColor = null;
             }
@@ -114,23 +199,10 @@ namespace DesktopNote
             if (e.NewValue.HasValue && sender is Xceed.Wpf.Toolkit.ColorPicker cp && cp.IsOpen) {
                 switch (((ContentControl)cp.Parent).Name) {
                     case "CP_Font":
-                        if (!RTB_Main.Selection.IsEmpty) //only change selected
-                            RTB_Main.Selection.ApplyPropertyValue(TextElement.ForegroundProperty, new SolidColorBrush(e.NewValue.Value));
-                        else //change default
-                        {
-                            RTB_Main.Foreground = new SolidColorBrush(e.NewValue.Value);
-                            RTB_Main.CaretBrush = new SolidColorBrush(e.NewValue.Value);
-                            MainWin.CurrentSetting.FontColor = e.NewValue.Value;
-                        }
+                        ApplyFontColor(e.NewValue.Value);
                         break;
                     case "CP_Back":
-                        if (!RTB_Main.Selection.IsEmpty) //only change selected
-                            RTB_Main.Selection.ApplyPropertyValue(TextElement.BackgroundProperty, new SolidColorBrush(e.NewValue.Value)); //the caret color will be changed as well
-                        else //change default
-                        {
-                            RTB_Main.Background = new SolidColorBrush(e.NewValue.Value);
-                            MainWin.CurrentSetting.BackColor = e.NewValue.Value;
-                        }
+                        ApplyBackColor(e.NewValue.Value);
                         break;
                     case "CP_Paper":
                         MainWin.Rec_BG.Fill = new SolidColorBrush(e.NewValue.Value);
@@ -163,8 +235,11 @@ namespace DesktopNote
 
         internal void IncreaseSize(object sender, RoutedEventArgs e)
         {
-            if (RTB_Main.Selection.IsEmpty)
-                RTB_Main.FontSize += 1;
+            if (RTB_Main == null) return;
+            if (RTB_Main.Selection.IsEmpty) {
+                if (IsFreeCanvasActive) AdjustWholeNoteFontSize(1);
+                else RTB_Main.FontSize += 1;
+            }
             else {
                 var img = RTB_Main.Selection.Start.GetNextContextPosition(LogicalDirection.Forward)?.GetImageElement();
                 if (img != null) {
@@ -182,8 +257,10 @@ namespace DesktopNote
 
         internal void DecreaseSize(object sender, RoutedEventArgs e)
         {
+            if (RTB_Main == null) return;
             if (RTB_Main.Selection.IsEmpty) {
-                if (RTB_Main.FontSize > 1) RTB_Main.FontSize -= 1;
+                if (IsFreeCanvasActive) AdjustWholeNoteFontSize(-1);
+                else if (RTB_Main.FontSize > 1) RTB_Main.FontSize -= 1;
             }
             else {
                 var img = RTB_Main.Selection.Start.GetNextContextPosition(LogicalDirection.Forward)?.GetImageElement();
@@ -253,12 +330,21 @@ namespace DesktopNote
             if (App.FormatWindow.Opacity == 1 && e.AddedItems.Count == 1) {
                 var mi = (ComboBoxItem)e.AddedItems[0];
 
-                if (!RTB_Main.Selection.IsEmpty) //only change selected
+                if (RTB_Main != null && !RTB_Main.Selection.IsEmpty) //only change selected
                     RTB_Main.Selection.ApplyPropertyValue(TextElement.FontFamilyProperty, mi.FontFamily);
+                else if (IsFreeCanvasActive) //自由排版模式：无选区时调整整篇笔记的字体
+                {
+                    ForEachFreeCanvasEditor(delegate(RichTextBox editor) {
+                        editor.FontFamily = mi.FontFamily;
+                        ApplyToWholeDocument(editor, TextElement.FontFamilyProperty, mi.FontFamily);
+                    });
+                    if (MainWin.RTB_Main != null) MainWin.RTB_Main.FontFamily = mi.FontFamily;
+                    MainWin.CurrentSetting.Font = mi.FontFamily.Source;
+                }
                 else //change default
                 {
-                    RTB_Main.FontFamily = mi.FontFamily;
-                    MainWin.CurrentSetting.Font = mi.FontFamily.Source;
+                    if (RTB_Main != null) RTB_Main.FontFamily = mi.FontFamily;
+                    if (MainWin != null) MainWin.CurrentSetting.Font = mi.FontFamily.Source;
                 }
             }
         }

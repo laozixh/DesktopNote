@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 
@@ -11,7 +13,10 @@ namespace DesktopNote
     {
         private void FreeCanvas_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
         {
-            // 在画布空白处右键也能打开格式/模式窗口，方便关闭自由排版模式
+            // 容器内部右键由容器/文本编辑器自己处理；只有画布空白处才直接打开格式窗口
+            FreeCanvasController controller = GetFreeCanvasController();
+            if (controller != null && controller.ModeActive && controller.IsSourceInsideItem(e.OriginalSource))
+                return;
             ShowFormatWindowFromCanvas();
             e.Handled = true;
         }
@@ -34,6 +39,25 @@ namespace DesktopNote
             if (App.FormatWindow.Opacity == 1) App.FormatWindow.LoadValues();
         }
 
+        internal bool IsFreeCanvasModeActive()
+        {
+            FreeCanvasController controller = GetFreeCanvasController();
+            return controller != null && controller.ModeActive;
+        }
+
+        internal RichTextBox GetFreeCanvasTargetEditor()
+        {
+            FreeCanvasController controller = GetFreeCanvasController();
+            return controller != null && controller.ModeActive ? controller.ActiveEditor : null;
+        }
+
+        internal List<RichTextBox> GetFreeCanvasEditors()
+        {
+            FreeCanvasController controller = GetFreeCanvasController();
+            if (controller == null || !controller.ModeActive) return new List<RichTextBox>();
+            return controller.GetEditors();
+        }
+
         internal void SetFreeCanvasMode(bool enabled)
         {
             FreeCanvasController controller = GetFreeCanvasController();
@@ -53,6 +77,7 @@ namespace DesktopNote
                 CurrentSetting.FreeCanvasMode = true;
                 SyncFreeCanvasForSave();
                 TriggerAutoSave();
+                if (App.FormatWindow != null) App.FormatWindow.UpdateTargets(this);
             }
             else {
                 string data = controller.SerializeToXml();
@@ -63,6 +88,7 @@ namespace DesktopNote
                 RTB_Main.Focus();
                 if (FormulaManager.Recalculate(this)) SaveCountDown = SaveCountDownValue;
                 TriggerAutoSave();
+                if (App.FormatWindow != null) App.FormatWindow.UpdateTargets(this);
             }
         }
 

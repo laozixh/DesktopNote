@@ -282,7 +282,8 @@ namespace DesktopNote
             Root.MouseEnter += delegate { UpdateChrome(); };
             Root.MouseLeave += delegate { UpdateChrome(); };
             Root.PreviewMouseRightButtonDown += delegate(object s, MouseButtonEventArgs e) {
-                if (IsDescendantOrSelf(Editor, e.OriginalSource)) return; // 文本区使用自己的右键菜单（复制/粘贴/全选）
+                if (IsDescendantOrSelf(Editor, e.OriginalSource) || IsDescendantOrSelf(titleEditor, e.OriginalSource)) return; // 文本区/标题编辑框使用自己的右键菜单
+                ActivateItem();
                 e.Handled = true;
                 if (openFormatWindow != null) openFormatWindow();
             };
@@ -762,11 +763,45 @@ namespace DesktopNote
         private readonly List<FreeCanvasItem> items = new List<FreeCanvasItem>();
         private readonly string deleteTooltip;
         private FreeCanvasItem activeItem;
+        private Window ownerWindow;
+        private bool canvasPressed;
+        private bool canvasDragging;
+        private Point canvasPressPoint;
+        private Point canvasDragStartScreen;
+        private double canvasWindowStartLeft;
+        private double canvasWindowStartTop;
         private int zCounter = 1;
         private bool modeActive;
 
         internal bool ModeActive { get { return modeActive; } }
         internal int ItemCount { get { return items.Count; } }
+        internal RichTextBox ActiveEditor { get { return activeItem != null ? activeItem.Editor : null; } }
+
+        internal List<RichTextBox> GetEditors()
+        {
+            var list = new List<RichTextBox>();
+            foreach (FreeCanvasItem item in items) list.Add(item.Editor);
+            return list;
+        }
+
+        internal bool IsSourceInsideItem(object source)
+        {
+            DependencyObject d = source as DependencyObject;
+            while (d != null && !ReferenceEquals(d, canvas)) {
+                foreach (FreeCanvasItem item in items) {
+                    if (ReferenceEquals(d, item.Root)) return true;
+                }
+                DependencyObject parent = null;
+                try { parent = VisualTreeHelper.GetParent(d); }
+                catch { }
+                if (parent == null) {
+                    try { parent = LogicalTreeHelper.GetParent(d); }
+                    catch { }
+                }
+                d = parent;
+            }
+            return false;
+        }
 
         internal FreeCanvasController(Canvas canvas, RichTextBox mainEditor, Action changed, Action openFormatWindow)
         {
@@ -778,6 +813,9 @@ namespace DesktopNote
             if (canvas != null) {
                 if (canvas.Background == null) canvas.Background = Brushes.Transparent;
                 canvas.MouseLeftButtonDown += Canvas_MouseLeftButtonDown;
+                canvas.MouseMove += Canvas_MouseMove;
+                canvas.MouseLeftButtonUp += Canvas_MouseLeftButtonUp;
+                canvas.LostMouseCapture += Canvas_LostMouseCapture;
                 canvas.ContextMenuOpening += Canvas_ContextMenuOpening;
             }
         }
@@ -842,7 +880,10 @@ namespace DesktopNote
         private FreeCanvasItem AddItem(FreeCanvasBoxData data)
         {
             var item = new FreeCanvasItem(canvas, data, OnItemChanged, OnItemActivated, OnItemDeleted, openFormatWindow, deleteTooltip);
-            if (mainEditor != null) item.ApplyTextStyle(mainEditor.FontFamily, mainEditor.FontSize, mainEditor.Foreground);
+            if (mainEditor != null) {
+                item.ApplyTextStyle(mainEditor.FontFamily, mainEditor.FontSize, mainEditor.Foreground);
+                item.Editor.Background = mainEditor.Background;
+            }
             items.Add(item);
             canvas.Children.Add(item.Root);
             Panel.SetZIndex(item.Root, zCounter++);
@@ -912,14 +953,78 @@ namespace DesktopNote
             if (e.ChangedButton != MouseButton.Left) return;
             if (!ReferenceEquals(e.OriginalSource, canvas)) return;
             RemoveEmptyItems();
-            Point p = e.GetPosition(canvas);
-            CreateNewBoxAt(p, true);
+            ownerWindow = Window.GetWindow(canvas);
+            canvasPressPoint = e.GetPosition(canvas);
+            canvasPressed = true;
+            canvasDragging = false;
+            if (ownerWindow != null) {
+                canvasDragStartScreen = ScreenToDip(ownerWindow, e.GetPosition(ownerWindow));
+                canvasWindowStartLeft = ownerWindow.Left;
+                canvasWindowStartTop = ownerWindow.Top;
+            }
+            canvas.CaptureMouse();
             e.Handled = true;
+        }
+
+        private static Point ScreenToDip(Visual visual, Point point)
+        {
+            if (visual == null) return point;
+            try {
+                Point screen = visual.PointToScreen(point);
+                PresentationSource source = PresentationSource.FromVisual(visual);
+                if (source != null && source.CompositionTarget != null)
+                    return source.CompositionTarget.TransformFromDevice.Transform(screen);
+                return screen;
+            }
+            catch {
+                return point;
+            }
+        }
+
+        private void Canvas_MouseMove(object sender, MouseEventArgs e)
+        {
+            if (!canvasPressed || ownerWindow == null) return;
+            Point screen = ScreenToDip(ownerWindow, e.GetPosition(ownerWindow));
+            double dx = screen.X - canvasDragStartScreen.X;
+            double dy = screen.Y - canvasDragStartScreen.Y;
+            if (!canvasDragging) {
+                if (Math.Abs(dx) < 3 && Math.Abs(dy) < 3) return;
+                canvasDragging = true;
+            }
+            ownerWindow.Left = canvasWindowStartLeft + dx;
+            ownerWindow.Top = canvasWindowStartTop + dy;
+            e.Handled = true;
+        }
+
+        private void Canvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!canvasPressed) return;
+            bool wasDragging = canvasDragging;
+            Point pressPoint = canvasPressPoint;
+            canvasPressed = false;
+            canvasDragging = false;
+            if (canvas != null && canvas.IsMouseCaptured) canvas.ReleaseMouseCapture();
+            e.Handled = true;
+            if (!wasDragging) {
+                if (modeActive) CreateNewBoxAt(pressPoint, true);
+            }
+            else {
+                RaiseChanged();
+            }
+        }
+
+        private void Canvas_LostMouseCapture(object sender, MouseEventArgs e)
+        {
+            if (canvasPressed) {
+                canvasPressed = false;
+                canvasDragging = false;
+            }
         }
 
         private void Canvas_ContextMenuOpening(object sender, ContextMenuEventArgs e)
         {
             if (!modeActive) return;
+            if (e.OriginalSource != null && IsSourceInsideItem(e.OriginalSource)) return;
             e.Handled = true;
             if (openFormatWindow != null) openFormatWindow();
         }
