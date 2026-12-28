@@ -44,12 +44,13 @@
     <sys:String x:Key="tooltip_excel_rate_module">总开关：关闭后公式、函数、单元格引用与全球汇率换算/自动更新全部停用（原有公式和汇率缓存保留）</sys:String>
     <sys:String x:Key="label_free_canvas_mode">自由排版模式（文本容器）</sys:String>
     <sys:String x:Key="msgbox_free_canvas_excel_conflict">自由排版模式与 Excel / 全球汇率功能不能同时开启，请先关闭另一个。</sys:String>
-    <sys:String x:Key="tooltip_free_canvas_mode">打开后可在画布任意空白处单击并直接输入（输入或粘贴前不显示容器）；悬停显示边框与标题栏，拖动标题栏移动，按住左右边框调整宽度、高度自动增减；双击标题栏编辑标题，单击标题栏全选容器内容；容器内右键可复制/粘贴/全选；再次取消勾选可合并回普通排版</sys:String>
+    <sys:String x:Key="tooltip_free_canvas_mode">打开后可在画布任意空白处单击并直接输入（输入或粘贴前不显示容器）；鼠标滚轮可上下滚动画布；悬停显示边框与标题栏，拖动标题栏移动，按住左右边框调整宽度、高度自动增减；双击标题栏编辑标题，单击标题栏全选容器内容；容器内右键可复制/粘贴/全选；再次取消勾选可合并回普通排版</sys:String>
     <sys:String x:Key="free_canvas_delete">删除文本框</sys:String>
     <sys:String x:Key="free_canvas_copy">复制</sys:String>
     <sys:String x:Key="free_canvas_cut">剪切</sys:String>
     <sys:String x:Key="free_canvas_paste">粘贴</sys:String>
     <sys:String x:Key="free_canvas_select_all">全选</sys:String>
+    <sys:String x:Key="free_canvas_title_placeholder">双击设置标题</sys:String>
     <sys:String x:Key="button_add_partition">添加分区</sys:String>
     <sys:String x:Key="tooltip_add_partition">在同一便签中新增一个并排分区（每个笔记单独保存）</sys:String>
     <sys:String x:Key="button_close_partition">关闭分区</sys:String>

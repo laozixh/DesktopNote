@@ -44,12 +44,13 @@
     <sys:String x:Key="tooltip_excel_rate_module">Master switch: when off, formulas, functions, cell references and global rate conversion/updates are disabled (existing formula cells and cached rates are kept)</sys:String>
     <sys:String x:Key="label_free_canvas_mode">Free layout mode (text containers)</sys:String>
     <sys:String x:Key="msgbox_free_canvas_excel_conflict">Free layout mode and Excel / global rate features cannot be enabled at the same time. Please turn off the other one first.</sys:String>
-    <sys:String x:Key="tooltip_free_canvas_mode">When on, click any empty spot on the canvas and type or paste (the container stays hidden until content exists); hover to show its border and title bar, drag the title bar to move, drag the left or right border to change width (height adjusts automatically); double-click the title bar to edit the title, single-click it to select all text in the container; right-click inside for copy/paste/select all; uncheck here to merge back into normal layout</sys:String>
+    <sys:String x:Key="tooltip_free_canvas_mode">When on, click any empty spot on the canvas and type or paste (the container stays hidden until content exists); scroll the canvas up and down with the mouse wheel; hover to show its border and title bar, drag the title bar to move, drag the left or right border to change width (height adjusts automatically); double-click the title bar to edit the title, single-click it to select all text in the container; right-click inside for copy/paste/select all; uncheck here to merge back into normal layout</sys:String>
     <sys:String x:Key="free_canvas_delete">Delete text box</sys:String>
     <sys:String x:Key="free_canvas_copy">Copy</sys:String>
     <sys:String x:Key="free_canvas_cut">Cut</sys:String>
     <sys:String x:Key="free_canvas_paste">Paste</sys:String>
     <sys:String x:Key="free_canvas_select_all">Select all</sys:String>
+    <sys:String x:Key="free_canvas_title_placeholder">Double-click to set title</sys:String>
     <sys:String x:Key="button_add_partition">Add Partition</sys:String>
     <sys:String x:Key="tooltip_add_partition">Add a side-by-side partition to this note (saved per note)</sys:String>
     <sys:String x:Key="button_close_partition">Close Partition</sys:String>

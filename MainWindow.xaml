@@ -76,7 +76,16 @@
                 </List>
             </FlowDocument>
         </RichTextBox>
-            <Canvas x:Name="FreeCanvas" Grid.Row="0" Margin="20" Background="Transparent" Visibility="Collapsed" ClipToBounds="False" PreviewMouseRightButtonDown="FreeCanvas_PreviewMouseRightButtonDown"/>
+        <ScrollViewer x:Name="FreeCanvasScroll" Grid.Row="0" Margin="20" Background="Transparent"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                      CanContentScroll="False" Focusable="False"
+                      Visibility="{Binding Visibility, ElementName=FreeCanvas}"
+                      PreviewMouseWheel="FreeCanvasScroll_PreviewMouseWheel"
+                      SizeChanged="FreeCanvasScroll_SizeChanged"
+                      ScrollChanged="FreeCanvasScroll_ScrollChanged">
+            <Canvas x:Name="FreeCanvas" Background="Transparent" Visibility="Collapsed" ClipToBounds="False"
+                    PreviewMouseRightButtonDown="FreeCanvas_PreviewMouseRightButtonDown"/>
+        </ScrollViewer>
         <TextBlock x:Name="TB_Status" Grid.Row="0" Text="{StaticResource status_saved}" Margin="18" VerticalAlignment="Bottom" HorizontalAlignment="Right" Opacity="0.5" FontStyle="Italic" FontSize="10" Visibility="Hidden"/>
         <Border x:Name="Pnl_Formula" Grid.Row="1" Visibility="Collapsed" Margin="20,0,20,12" Padding="6,4" CornerRadius="6"
                 BorderBrush="#FFB8B08A" BorderThickness="1" Background="{Binding Fill, ElementName=Rec_BG}">

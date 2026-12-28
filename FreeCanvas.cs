@@ -184,9 +184,10 @@ namespace DesktopNote
 
             // ---- 标题栏（拖动 + 双击编辑标题 + 单击全选内容） ----
             titleBar = new Border {
-                Background = MakeFrozenBrush(Color.FromArgb(90, 0x4A, 0x90, 0xD9)),
+                Background = MakeFrozenBrush(Color.FromArgb(235, 0x2F, 0x6F, 0xB5)),
                 Cursor = Cursors.SizeAll,
-                MinHeight = 18,
+                MinHeight = 24,
+                CornerRadius = new CornerRadius(3),
                 Visibility = Visibility.Collapsed
             };
             Grid.SetRow(titleBar, 0);
@@ -196,9 +197,9 @@ namespace DesktopNote
             barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var grip = new TextBlock {
                 Text = "⋮⋮",
-                FontSize = 9,
-                Foreground = accentDarkBrush,
-                Margin = new Thickness(4, 0, 2, 0),
+                FontSize = 12,
+                Foreground = Brushes.White,
+                Margin = new Thickness(5, 0, 2, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 IsHitTestVisible = false
             };
@@ -206,10 +207,11 @@ namespace DesktopNote
             barGrid.Children.Add(grip);
 
             titleText = new TextBlock {
-                FontSize = 10,
-                Foreground = accentDarkBrush,
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Brushes.White,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(2, 0, 2, 0),
+                Margin = new Thickness(3, 0, 3, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 IsHitTestVisible = false
             };
@@ -218,12 +220,14 @@ namespace DesktopNote
             barGrid.Children.Add(titleText);
 
             titleEditor = new TextBox {
-                FontSize = 10,
-                Foreground = accentDarkBrush,
+                FontSize = 13,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Brushes.White,
+                CaretBrush = Brushes.White,
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
                 Padding = new Thickness(0),
-                Margin = new Thickness(2, 0, 2, 0),
+                Margin = new Thickness(3, 0, 3, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 VerticalContentAlignment = VerticalAlignment.Center,
                 Visibility = Visibility.Collapsed
@@ -233,13 +237,13 @@ namespace DesktopNote
 
             closeButton = new TextBlock {
                 Text = "×",
-                FontSize = 13,
+                FontSize = 16,
                 FontWeight = FontWeights.Bold,
-                Foreground = accentDarkBrush,
+                Foreground = Brushes.White,
                 Background = Brushes.Transparent,
                 Cursor = Cursors.Hand,
                 ToolTip = deleteTooltip,
-                Margin = new Thickness(5, 0, 9, 0),
+                Margin = new Thickness(6, 0, 10, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Visibility = Visibility.Collapsed
             };
@@ -445,9 +449,17 @@ namespace DesktopNote
             bool hasContent = !IsEffectivelyEmpty();
             bool show = hasContent && (Root.IsMouseOver || Editor.IsKeyboardFocused || dragging || resizing || editingTitle);
             Root.BorderBrush = show ? accentBrush : Brushes.Transparent;
-            bool titleVisible = show || !string.IsNullOrEmpty(Model.Title);
+            string title = Model.Title ?? "";
+            if (!editingTitle) {
+                titleText.Text = string.IsNullOrEmpty(title)
+                    ? Res("free_canvas_title_placeholder", "双击设置标题")
+                    : title;
+                titleText.FontWeight = string.IsNullOrEmpty(title) ? FontWeights.Normal : FontWeights.SemiBold;
+                titleText.Opacity = string.IsNullOrEmpty(title) ? 0.8 : 1.0;
+            }
+            bool titleVisible = show || hasContent || !string.IsNullOrEmpty(title);
             titleBar.Visibility = titleVisible ? Visibility.Visible : Visibility.Collapsed;
-            titleBar.Opacity = show ? 1 : 0.55;
+            titleBar.Opacity = show ? 1.0 : (hasContent ? 0.88 : 0.65);
             closeButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             leftGrip.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             rightGrip.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
@@ -558,6 +570,7 @@ namespace DesktopNote
             Model.Top = nt;
             ApplyLayout();
             UpdateChrome();
+            RaiseChanged();
         }
 
         private void TitleBar_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -667,6 +680,7 @@ namespace DesktopNote
             Model.Width = newWidth;
             Model.Left = newLeft;
             ApplyLayout();
+            RaiseChanged();
         }
 
         private void Grip_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -752,6 +766,7 @@ namespace DesktopNote
         private readonly Action openFormatWindow;
         private readonly List<FreeCanvasItem> items = new List<FreeCanvasItem>();
         private readonly string deleteTooltip;
+        private ScrollViewer scrollViewer;
         private FreeCanvasItem activeItem;
         private Window ownerWindow;
         private bool canvasPressed;
@@ -810,6 +825,46 @@ namespace DesktopNote
             }
         }
 
+        internal void AttachScrollViewer(ScrollViewer sv)
+        {
+            scrollViewer = sv;
+            if (modeActive) UpdateCanvasSize();
+        }
+
+        internal void UpdateCanvasSize()
+        {
+            if (canvas == null) return;
+            double viewportW = 0;
+            double viewportH = 0;
+            if (scrollViewer != null) {
+                viewportW = scrollViewer.ViewportWidth;
+                viewportH = scrollViewer.ViewportHeight;
+                if (double.IsNaN(viewportW) || double.IsInfinity(viewportW) || viewportW <= 0) viewportW = scrollViewer.ActualWidth;
+                if (double.IsNaN(viewportH) || double.IsInfinity(viewportH) || viewportH <= 0) viewportH = scrollViewer.ActualHeight;
+            }
+            if (double.IsNaN(viewportW) || double.IsInfinity(viewportW) || viewportW <= 0) {
+                double aw = canvas.ActualWidth;
+                viewportW = (double.IsNaN(aw) || double.IsInfinity(aw) || aw <= 0) ? 260 : aw;
+            }
+            if (double.IsNaN(viewportH) || double.IsInfinity(viewportH) || viewportH <= 0) {
+                double ah = canvas.ActualHeight;
+                viewportH = (double.IsNaN(ah) || double.IsInfinity(ah) || ah <= 0) ? 300 : ah;
+            }
+            double maxBottom = 0;
+            foreach (FreeCanvasItem item in items) {
+                double h = item.Root.ActualHeight;
+                if (double.IsNaN(h) || double.IsInfinity(h) || h < 0) h = 0;
+                double bottom = item.Model.Top + h;
+                if (bottom > maxBottom) maxBottom = bottom;
+            }
+            double wantedH = maxBottom + 80;
+            if (wantedH < viewportH) wantedH = viewportH;
+            if (wantedH < 100) wantedH = 100;
+            if (viewportW < 100) viewportW = 100;
+            if (Math.Abs(canvas.Width - viewportW) > 0.5) canvas.Width = viewportW;
+            if (double.IsNaN(canvas.Height) || Math.Abs(canvas.Height - wantedH) > 0.5) canvas.Height = wantedH;
+        }
+
         private static string Res(string key, string fallback)
         {
             try {
@@ -839,7 +894,10 @@ namespace DesktopNote
                 canvas.Visibility = Visibility.Visible;
                 canvas.UpdateLayout();
             }
+            if (scrollViewer != null) scrollViewer.UpdateLayout();
+            UpdateCanvasSize();
             double cw = canvas != null ? canvas.ActualWidth : 0;
+            if (scrollViewer != null && scrollViewer.ActualWidth > cw) cw = scrollViewer.ActualWidth;
             if (double.IsNaN(cw) || double.IsInfinity(cw) || cw <= 0) cw = 260;
             double w = Math.Max(180, cw - 28);
             var box = new FreeCanvasBoxData {
@@ -865,6 +923,7 @@ namespace DesktopNote
             if (boxes != null) {
                 foreach (FreeCanvasBoxData box in boxes) AddItem(box);
             }
+            UpdateCanvasSize();
         }
 
         private FreeCanvasItem AddItem(FreeCanvasBoxData data)
@@ -876,8 +935,10 @@ namespace DesktopNote
             }
             items.Add(item);
             canvas.Children.Add(item.Root);
+            item.Root.SizeChanged += delegate { if (modeActive) UpdateCanvasSize(); };
             Panel.SetZIndex(item.Root, zCounter++);
             item.UpdateChrome();
+            if (modeActive) UpdateCanvasSize();
             return item;
         }
 
@@ -898,7 +959,10 @@ namespace DesktopNote
 
         private void OnItemChanged()
         {
-            if (modeActive) RaiseChanged();
+            if (modeActive) {
+                UpdateCanvasSize();
+                RaiseChanged();
+            }
         }
 
         private void RaiseChanged()
@@ -921,6 +985,7 @@ namespace DesktopNote
             canvas.Children.Remove(item.Root);
             items.Remove(item);
             if (activeItem == item) activeItem = null;
+            UpdateCanvasSize();
             RaiseChanged();
         }
 
@@ -935,6 +1000,7 @@ namespace DesktopNote
                 items.Remove(item);
                 if (activeItem == item) activeItem = null;
             }
+            if (empty.Count > 0) UpdateCanvasSize();
         }
 
         private void Canvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

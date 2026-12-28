@@ -27,8 +27,32 @@ namespace DesktopNote
         {
             if (freeCanvasController == null && FreeCanvas != null && RTB_Main != null) {
                 freeCanvasController = new FreeCanvasController(FreeCanvas, RTB_Main, TriggerAutoSave, ShowFormatWindowFromCanvas);
+                freeCanvasController.AttachScrollViewer(FreeCanvasScroll);
             }
             return freeCanvasController;
+        }
+
+        private void FreeCanvasScroll_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            FreeCanvasController controller = GetFreeCanvasController();
+            if (controller != null) controller.UpdateCanvasSize();
+        }
+
+        private void FreeCanvasScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            FreeCanvasController controller = GetFreeCanvasController();
+            if (controller != null) controller.UpdateCanvasSize();
+        }
+
+        private void FreeCanvasScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (FreeCanvasScroll == null) return;
+            e.Handled = true;
+            double target = FreeCanvasScroll.VerticalOffset - (e.Delta / 120.0) * 60.0;
+            if (target < 0) target = 0;
+            double max = FreeCanvasScroll.ScrollableHeight;
+            if (target > max) target = max;
+            FreeCanvasScroll.ScrollToVerticalOffset(target);
         }
 
         private void ShowFormatWindowFromCanvas()
@@ -98,6 +122,7 @@ namespace DesktopNote
                     loaded = controller.TryEnterWithData(CurrentSetting.FreeCanvasData);
                 }
                 if (!loaded) controller.EnterWithSingleBoxFromMain();
+                if (FreeCanvasScroll != null) FreeCanvasScroll.ScrollToTop();
                 CurrentSetting.FreeCanvasBaseHash = mainHash;
                 CurrentSetting.FreeCanvasMode = true;
                 SyncFreeCanvasForSave();
