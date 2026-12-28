@@ -197,7 +197,8 @@ namespace DesktopNote
             if (CB_UndockShortcut == null || CB_UndockShortcut.Items.Count > 0) return;
             undockShortcutLoading = true;
             AddShortcutItem((string)App.Res["shortcut_none"], "");
-            foreach (string sc in new[] { "Alt+1", "Alt+2", "Alt+3", "Alt+4", "Alt+5", "Alt+Q", "Alt+W", "Alt+E", "Alt+R" }) {
+            foreach (string sc in new[] { "Alt+1", "Alt+2", "Alt+3", "Alt+4", "Alt+5", "Alt+Q", "Alt+W", "Alt+E", "Alt+R",
+                                           "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8" }) {
                 AddShortcutItem(sc, sc);
             }
             undockShortcutLoading = false;

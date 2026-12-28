@@ -315,6 +315,11 @@ namespace DesktopNote
                     default: return false;
                 }
             }
+            string upperKey = key.ToUpperInvariant();
+            if (mods == 0 && upperKey.Length == 2 && upperKey[0] == 'F' && upperKey[1] >= '1' && upperKey[1] <= '8') {
+                vk = (uint)(0x70 + (upperKey[1] - '1'));
+                return true;
+            }
             if (key.Length == 1) {
                 char c = char.ToUpperInvariant(key[0]);
                 if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
@@ -1551,6 +1556,7 @@ namespace DesktopNote
             {
                 if (wParam.ToInt32() == UndockHotkeyId) {
                     if (DockedTo.Docked()) UnDock();
+                    else TryDockBackToEdge();
                     handled = true;
                 }
             }
