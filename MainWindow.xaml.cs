@@ -265,6 +265,118 @@ namespace DesktopNote
         }
 
         /// <summary>
+        /// 屏幕边缘停靠的笔记展开后，按 ESC 可快速恢复停靠（只对已展开的笔记生效）。
+        /// </summary>
+        internal bool TryDockBackToEdge()
+        {
+            if (CurrentSetting == null || !CurrentSetting.AutoDock) return false;
+            if (DockedTo != DockStatus.None || !LastDockedTo.Docked()) return false;
+            if (UndockTimer != null) {
+                UndockTimer.Stop();
+                UndockTimer = null;
+            }
+            if (DockTimer != null) {
+                DockTimer.Stop();
+                DockTimer = null;
+            }
+            App.CurrScrnRect = new GetCurrentMonitor().GetInfo(this);
+            DockToSide(false);
+            return true;
+        }
+
+        private static void DockAllExpandedNotes()
+        {
+            if (App.MainWindows == null) return;
+            for (int i = 0; i < App.MainWindows.Count; i++) {
+                MainWindow win = App.MainWindows[i];
+                if (win != null) win.TryDockBackToEdge();
+            }
+        }
+
+        #region Undock shortcut
+        private const int UndockHotkeyId = 0x4E55;
+        private bool undockHotkeyRegistered;
+
+        private static bool TryParseUndockShortcut(string shortcut, out uint mods, out uint vk)
+        {
+            mods = 0;
+            vk = 0;
+            if (string.IsNullOrWhiteSpace(shortcut)) return false;
+            string[] parts = shortcut.Split('+');
+            if (parts.Length == 0) return false;
+            string key = parts[parts.Length - 1].Trim();
+            for (int i = 0; i < parts.Length - 1; i++) {
+                switch (parts[i].Trim().ToUpperInvariant()) {
+                    case "ALT": mods |= 0x0001; break;
+                    case "CTRL":
+                    case "CONTROL": mods |= 0x0002; break;
+                    case "SHIFT": mods |= 0x0004; break;
+                    case "WIN": mods |= 0x0008; break;
+                    default: return false;
+                }
+            }
+            if (key.Length == 1) {
+                char c = char.ToUpperInvariant(key[0]);
+                if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+                    vk = (uint)c;
+                    return mods != 0;
+                }
+            }
+            return false;
+        }
+
+        private void UnregisterUndockShortcut()
+        {
+            if (undockHotkeyRegistered) {
+                IntPtr handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+                if (handle != IntPtr.Zero) WinAPI.UnregisterHotKey(handle, UndockHotkeyId);
+                undockHotkeyRegistered = false;
+            }
+        }
+
+        private bool RegisterUndockShortcut(string shortcut)
+        {
+            if (string.IsNullOrWhiteSpace(shortcut)) return true;
+            uint mods;
+            uint vk;
+            if (!TryParseUndockShortcut(shortcut, out mods, out vk)) return false;
+            IntPtr handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (handle == IntPtr.Zero) return false;
+            if (!WinAPI.RegisterHotKey(handle, UndockHotkeyId, mods, vk)) return false;
+            undockHotkeyRegistered = true;
+            return true;
+        }
+
+        private void RefreshUndockShortcut()
+        {
+            UnregisterUndockShortcut();
+            if (CurrentSetting == null) return;
+            RegisterUndockShortcut(CurrentSetting.UndockShortcut ?? "");
+        }
+
+        /// <summary>
+        /// 右键格式窗口内按笔记设置停靠展开快捷键；返回 false 表示注册失败（已被其他程序占用）。
+        /// </summary>
+        internal bool SetUndockShortcut(string shortcut)
+        {
+            if (CurrentSetting == null) return false;
+            string normalized = shortcut ?? "";
+            string old = CurrentSetting.UndockShortcut ?? "";
+            if (string.Equals(old, normalized, StringComparison.OrdinalIgnoreCase)) return true;
+            UnregisterUndockShortcut();
+            if (normalized.Length == 0 || RegisterUndockShortcut(normalized)) {
+                CurrentSetting.UndockShortcut = normalized;
+                TriggerAutoSave();
+                return true;
+            }
+            // 恢复原快捷键
+            CurrentSetting.UndockShortcut = old;
+            RegisterUndockShortcut(old);
+            return false;
+        }
+        #endregion
+
+        /// <summary>
         /// Check whether MainWindow should dock based on various mouse, keyboard and window conditions.
         /// Should be used with DockToSide(false) as when changePos is true, additional conditions will cause LastDockStatus update to be ignored.
         /// </summary>
@@ -368,9 +480,78 @@ namespace DesktopNote
             else if (e.Key == Key.V && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
                 App.FormatWindow.PasteAsText(null, null);
             else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
-                App.FormatWindow.Find(null, null);
+                ToggleSearchPanel();
             else if (e.Key == Key.H && Keyboard.Modifiers == ModifierKeys.Control)
                 App.FormatWindow.ToggleHighlight(null, null);
+        }
+
+        private void Win_Main_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control) {
+                e.Handled = true;
+                ToggleSearchPanel();
+            }
+        }
+
+        private void Win_Main_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape && !e.Handled) {
+                DockAllExpandedNotes();
+            }
+        }
+
+        /// <summary>
+        /// 画布右上角内嵌搜索框：Ctrl+F 打开/关闭，所有模式共用。
+        /// </summary>
+        internal void ToggleSearchPanel()
+        {
+            if (Pnl_Search == null || TB_SearchBox == null) return;
+            if (Pnl_Search.Visibility == Visibility.Visible) {
+                Pnl_Search.Visibility = Visibility.Collapsed;
+                UpdateSearchHighlights(false);
+                return;
+            }
+            if (App.FormatWindow != null && App.FormatWindow.MainWin == this && App.FormatWindow.Opacity == 1)
+                App.FormatWindow.FadeOut();
+            Pnl_Search.Visibility = Visibility.Visible;
+            TB_SearchBox.Focus();
+            TB_SearchBox.SelectAll();
+            UpdateSearchHighlights(true);
+        }
+
+        private void TB_SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (Pnl_Search != null && Pnl_Search.Visibility == Visibility.Visible)
+                UpdateSearchHighlights(true);
+        }
+
+        private void Btn_SearchClose_Click(object sender, RoutedEventArgs e)
+        {
+            if (Pnl_Search != null) Pnl_Search.Visibility = Visibility.Collapsed;
+            UpdateSearchHighlights(false);
+        }
+
+        private void UpdateSearchHighlights(bool scrollFirst)
+        {
+            if (TB_SearchBox == null || Pnl_Search == null) return;
+            string term = TB_SearchBox.Text ?? "";
+            bool active = Pnl_Search.Visibility == Visibility.Visible && term.Trim().Length > 0;
+            bool freeMode = IsFreeCanvasModeActive();
+            if (freeMode) {
+                NoteSearch.Clear(RTB_Main);
+                List<RichTextBox> editors = GetFreeCanvasEditors();
+                foreach (RichTextBox ed in editors) {
+                    if (active) NoteSearch.SetTerm(ed, term, scrollFirst);
+                    else NoteSearch.Clear(ed);
+                }
+            }
+            else {
+                if (freeCanvasController != null) {
+                    foreach (RichTextBox ed in freeCanvasController.GetEditors()) NoteSearch.Clear(ed);
+                }
+                if (active) NoteSearch.SetTerm(RTB_Main, term, scrollFirst);
+                else NoteSearch.Clear(RTB_Main);
+            }
         }
 
         internal void OpenFormulaEditor()
@@ -1197,6 +1378,7 @@ namespace DesktopNote
             }
 
             //cleaning up
+            UnregisterUndockShortcut();
             SaveCountDownCancel.Cancel();
             CurrentSetting.PropertyChanged -= CurrentSetting_PropertyChanged;
             App.MainWindows.Remove(this);
@@ -1308,6 +1490,7 @@ namespace DesktopNote
             //add hook
             var source = PresentationSource.FromVisual(this) as System.Windows.Interop.HwndSource;
             source.AddHook(WndProc);
+            RefreshUndockShortcut();
 
             //update stuff
             if (!Setting.NoteList.Contains(CurrentSetting.Doc_Location)) {
@@ -1316,6 +1499,8 @@ namespace DesktopNote
             }
             App.MainWindows.Add(this);
             InitializeFreeCanvasFromSetting();
+            NoteSearch.Register(RTB_Main, SearchHighlightLayer);
+            UpdateSearchHighlights(false);
         }
 
         private void CurrentSetting_PropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -1362,6 +1547,13 @@ namespace DesktopNote
                 IsResizing = true;
             else if (msg == 0x232) //WM_EXITSIZEMOVE
                 IsResizing = false;
+            else if (msg == 0x0312) //WM_HOTKEY
+            {
+                if (wParam.ToInt32() == UndockHotkeyId) {
+                    if (DockedTo.Docked()) UnDock();
+                    handled = true;
+                }
+            }
 
             return IntPtr.Zero;
         }

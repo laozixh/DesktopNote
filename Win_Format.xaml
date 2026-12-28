@@ -54,6 +54,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <ContentControl Grid.Column="0" Grid.Row="0" Grid.ColumnSpan="6">
@@ -180,5 +181,10 @@
                   Content="{StaticResource label_free_canvas_mode}" Click="FreeCanvasMode_Click"
                   ToolTip="{StaticResource tooltip_free_canvas_mode}" HorizontalAlignment="Left" VerticalAlignment="Center"
                   Margin="2,3,0,0"/>
+        <StackPanel Grid.Column="0" Grid.Row="13" Grid.ColumnSpan="7" Orientation="Horizontal" Margin="2,4,0,0">
+            <TextBlock Text="{StaticResource label_undock_shortcut}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <ComboBox x:Name="CB_UndockShortcut" Width="110" Height="22" VerticalContentAlignment="Center"
+                      SelectionChanged="UndockShortcut_SelectionChanged"/>
+        </StackPanel>
     </Grid>
 </l:RoundedWindow>

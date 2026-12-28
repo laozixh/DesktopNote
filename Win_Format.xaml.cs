@@ -144,6 +144,7 @@ namespace DesktopNote
             WinAPI.BringToTop(this);
             if (CB_DoubleClickEdit != null) CB_DoubleClickEdit.IsChecked = MainWin.CurrentSetting.DoubleClickEdit;
             if (CB_FreeCanvasMode != null) CB_FreeCanvasMode.IsChecked = MainWin.CurrentSetting.FreeCanvasMode;
+            SyncUndockShortcut();
             SyncModuleControls();
             //load filename
             WTB_FileName.Text = MainWin.CurrentSetting.Doc_FileName;
@@ -187,6 +188,52 @@ namespace DesktopNote
             if (CB_ExcelRateModule != null) CB_ExcelRateModule.IsChecked = enabled;
             if (Btn_Formula != null) Btn_Formula.IsEnabled = enabled;
             if (CB_DoubleClickEdit != null) CB_DoubleClickEdit.IsEnabled = enabled;
+        }
+
+        private bool undockShortcutLoading;
+
+        private void PopulateUndockShortcuts()
+        {
+            if (CB_UndockShortcut == null || CB_UndockShortcut.Items.Count > 0) return;
+            undockShortcutLoading = true;
+            AddShortcutItem((string)App.Res["shortcut_none"], "");
+            foreach (string sc in new[] { "Alt+1", "Alt+2", "Alt+3", "Alt+4", "Alt+5", "Alt+Q", "Alt+W", "Alt+E", "Alt+R" }) {
+                AddShortcutItem(sc, sc);
+            }
+            undockShortcutLoading = false;
+        }
+
+        private void AddShortcutItem(string label, string value)
+        {
+            CB_UndockShortcut.Items.Add(new ComboBoxItem { Content = label, Tag = value });
+        }
+
+        private void SyncUndockShortcut()
+        {
+            if (CB_UndockShortcut == null || MainWin == null) return;
+            PopulateUndockShortcuts();
+            undockShortcutLoading = true;
+            string current = MainWin.CurrentSetting.UndockShortcut ?? "";
+            CB_UndockShortcut.SelectedIndex = 0;
+            for (int i = 0; i < CB_UndockShortcut.Items.Count; i++) {
+                ComboBoxItem item = CB_UndockShortcut.Items[i] as ComboBoxItem;
+                if (item != null && string.Equals((string)(item.Tag ?? ""), current, StringComparison.OrdinalIgnoreCase)) {
+                    CB_UndockShortcut.SelectedIndex = i;
+                    break;
+                }
+            }
+            undockShortcutLoading = false;
+        }
+
+        private void UndockShortcut_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (undockShortcutLoading || MainWin == null) return;
+            ComboBoxItem item = CB_UndockShortcut.SelectedItem as ComboBoxItem;
+            string value = item != null ? (string)(item.Tag ?? "") : "";
+            if (!MainWin.SetUndockShortcut(value)) {
+                Helpers.MsgBox("msgbox_hotkey_unavailable");
+                SyncUndockShortcut();
+            }
         }
 
         private void ExcelRateModule_Click(object sender, RoutedEventArgs e)
@@ -355,8 +402,7 @@ namespace DesktopNote
         internal void Find(object sender, RoutedEventArgs e)
         {
             FadeOut();
-            var win = new Win_Search(MainWin);
-            win.FadeIn();
+            if (MainWin != null) MainWin.ToggleSearchPanel();
         }
 
         internal void Formula(object sender, RoutedEventArgs e)

@@ -104,6 +104,7 @@
     <Compile Include="FormulaInputGuard.cs" />
     <Compile Include="ColorEmoji.cs" />
     <Compile Include="EmojiAdorner.cs" />
+    <Compile Include="NoteSearch.cs" />
     <Compile Include="Win_Formula.xaml.cs">
       <DependentUpon>Win_Formula.xaml</DependentUpon>
       <SubType>Code</SubType>

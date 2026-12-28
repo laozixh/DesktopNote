@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -60,6 +60,14 @@ namespace DesktopNote
             var handle = new WindowInteropHelper(win).Handle;
             return SetWindowPos(handle, HWND_TOP, 0, 0, 0, 0, NOACTIVATE | NOMOVE | NOSIZE);
         }
+        #endregion
+
+        #region Hotkey
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
         #endregion
     }
 }

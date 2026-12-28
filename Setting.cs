@@ -132,6 +132,19 @@ namespace DesktopNote
             }
         }
 
+        private string undock_shortcut = "";
+        [NoteSetting]
+        internal string UndockShortcut
+        {
+            get => undock_shortcut;
+            set {
+                string v = value ?? "";
+                if (undock_shortcut == v) return;
+                undock_shortcut = v;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(UndockShortcut)));
+            }
+        }
+
 
         private string font;
         [NoteSetting]
@@ -285,6 +298,7 @@ namespace DesktopNote
                 FreeCanvasMode = false;
                 FreeCanvasData = "";
                 FreeCanvasBaseHash = "";
+                UndockShortcut = "";
             }
             else Reset();
         }
@@ -321,6 +335,7 @@ namespace DesktopNote
             FreeCanvasMode = false;
             FreeCanvasData = "";
             FreeCanvasBaseHash = "";
+            UndockShortcut = "";
         }
 
         internal string Serialize()
@@ -367,6 +382,7 @@ namespace DesktopNote
                     case nameof(FormulaVariables):
                     case nameof(FreeCanvasData):
                     case nameof(FreeCanvasBaseHash):
+                    case nameof(UndockShortcut):
                         info.SetValue(this, ele.Value);
                         break;
                 }

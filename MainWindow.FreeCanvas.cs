@@ -140,6 +140,7 @@ namespace DesktopNote
                 SyncFreeCanvasForSave();
                 TriggerAutoSave();
                 if (App.FormatWindow != null) App.FormatWindow.UpdateTargets(this);
+                UpdateSearchHighlights(false);
             }
             else {
                 string data = controller.SerializeToXml();
@@ -151,6 +152,7 @@ namespace DesktopNote
                 if (FormulaManager.Recalculate(this)) SaveCountDown = SaveCountDownValue;
                 TriggerAutoSave();
                 if (App.FormatWindow != null) App.FormatWindow.UpdateTargets(this);
+                UpdateSearchHighlights(false);
             }
         }
 
@@ -167,6 +169,7 @@ namespace DesktopNote
             if (!loaded) controller.EnterWithSingleBoxFromMain();
             if (string.IsNullOrEmpty(CurrentSetting.FreeCanvasBaseHash))
                 CurrentSetting.FreeCanvasBaseHash = ComputeFreeCanvasBaseHash();
+            UpdateSearchHighlights(false);
         }
 
         internal void SyncFreeCanvasForSave()

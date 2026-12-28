@@ -264,8 +264,12 @@ namespace DesktopNote
                 IsInactiveSelectionHighlightEnabled = true,
                 ContextMenu = null
             };
+            var searchLayer = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
+            Grid.SetRow(searchLayer, 1);
+            rootGrid.Children.Add(searchLayer);
             Grid.SetRow(Editor, 1);
             rootGrid.Children.Add(Editor);
+            NoteSearch.Register(Editor, searchLayer);
 
             var pStyle = new Style(typeof(Paragraph));
             pStyle.Setters.Add(new Setter(Block.MarginProperty, new Thickness(0)));
