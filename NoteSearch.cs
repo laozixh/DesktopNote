@@ -7,7 +7,6 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
-using System.Windows.Threading;
 
 namespace DesktopNote
 {
@@ -22,7 +21,6 @@ namespace DesktopNote
             internal RichTextBox Rtb;
             internal Canvas Overlay;
             internal string Term = "";
-            internal bool pendingRefresh;
         }
 
         private static readonly Dictionary<RichTextBox, Session> sessions = new Dictionary<RichTextBox, Session>();
@@ -53,14 +51,6 @@ namespace DesktopNote
             rtb.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(delegate {
                 RefreshSession(s, false);
             }));
-            rtb.LayoutUpdated += delegate {
-                if (string.IsNullOrEmpty(s.Term) || s.pendingRefresh) return;
-                s.pendingRefresh = true;
-                rtb.Dispatcher.BeginInvoke(new Action(delegate {
-                    s.pendingRefresh = false;
-                    RefreshSession(s, false);
-                }), DispatcherPriority.Background);
-            };
         }
 
         internal static void SetTerm(RichTextBox rtb, string term, bool scrollFirst)
