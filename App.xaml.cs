@@ -124,7 +124,7 @@ namespace DesktopNote
             }
 
             if (MainWindows.Count == 0) Helpers.NewNote();
-            MainWindow.InstallEscapeHook();
+            DesktopNote.MainWindow.InstallEscapeHook();
         }
 
         private static void OnRatesChanged()
@@ -154,7 +154,7 @@ namespace DesktopNote
 
         protected override void OnExit(ExitEventArgs e)
         {
-            MainWindow.UninstallEscapeHook();
+            DesktopNote.MainWindow.UninstallEscapeHook();
             base.OnExit(e);
             mtx?.Close();
         }
