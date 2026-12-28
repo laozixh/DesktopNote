@@ -208,6 +208,44 @@ namespace DesktopNote
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DoubleClickEdit)));
             }
         }
+
+        private bool freecanvas_mode = false;
+        [NoteSetting]
+        internal bool FreeCanvasMode
+        {
+            get => freecanvas_mode;
+            set {
+                if (freecanvas_mode == value) return;
+                freecanvas_mode = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FreeCanvasMode)));
+            }
+        }
+
+        private string freecanvas_data = "";
+        [NoteSetting]
+        internal string FreeCanvasData
+        {
+            get => freecanvas_data;
+            set {
+                string v = value ?? "";
+                if (freecanvas_data == v) return;
+                freecanvas_data = v;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FreeCanvasData)));
+            }
+        }
+
+        private string freecanvas_base_hash = "";
+        [NoteSetting]
+        internal string FreeCanvasBaseHash
+        {
+            get => freecanvas_base_hash;
+            set {
+                string v = value ?? "";
+                if (freecanvas_base_hash == v) return;
+                freecanvas_base_hash = v;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FreeCanvasBaseHash)));
+            }
+        }
         #endregion
 
         /// <summary>
@@ -230,6 +268,7 @@ namespace DesktopNote
                 PaperColor = refSetting.PaperColor;
                 FormulaVariables = refSetting.FormulaVariables;
                 DoubleClickEdit = refSetting.DoubleClickEdit;
+                FreeCanvasMode = refSetting.FreeCanvasMode;
             }
             else Reset();
         }
@@ -262,6 +301,9 @@ namespace DesktopNote
             PaperColor = (Color)ColorConverter.ConvertFromString("#FFFFF7C5");
             FormulaVariables = "";
             DoubleClickEdit = true;
+            FreeCanvasMode = false;
+            FreeCanvasData = "";
+            FreeCanvasBaseHash = "";
         }
 
         internal string Serialize()
@@ -289,6 +331,7 @@ namespace DesktopNote
                         break;
                     case nameof(AutoDock):
                     case nameof(DoubleClickEdit):
+                    case nameof(FreeCanvasMode):
                         info.SetValue(this, bool.Parse(ele.Value));
                         break;
                     case nameof(DockedTo):
@@ -302,6 +345,8 @@ namespace DesktopNote
                         break;
                     case nameof(Font):
                     case nameof(FormulaVariables):
+                    case nameof(FreeCanvasData):
+                    case nameof(FreeCanvasBaseHash):
                         info.SetValue(this, ele.Value);
                         break;
                 }

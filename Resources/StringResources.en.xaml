@@ -42,6 +42,9 @@
     <sys:String x:Key="menu_rate_notice_on">Enable Global Rate Update Notifications</sys:String>
     <sys:String x:Key="label_excel_rate_module">Enable Excel / Global Rate Features</sys:String>
     <sys:String x:Key="tooltip_excel_rate_module">Master switch: when off, formulas, functions, cell references and global rate conversion/updates are disabled (existing formula cells and cached rates are kept)</sys:String>
+    <sys:String x:Key="label_free_canvas_mode">Free layout mode (text containers)</sys:String>
+    <sys:String x:Key="tooltip_free_canvas_mode">When on, click any empty spot on the canvas to create a text container; hover to show its border and handles, drag or resize it, Ctrl+C/X/V for plain text, click × to delete; uncheck here to merge back into normal layout</sys:String>
+    <sys:String x:Key="free_canvas_delete">Delete text box</sys:String>
     <sys:String x:Key="button_add_partition">Add Partition</sys:String>
     <sys:String x:Key="tooltip_add_partition">Add a side-by-side partition to this note (saved per note)</sys:String>
     <sys:String x:Key="button_close_partition">Close Partition</sys:String>

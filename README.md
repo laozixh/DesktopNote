@@ -1,6 +1,12 @@
 # DesktopNote
 The only **simple** yet **rich-featured** desktop note app you'll ever need for your PC.
 
+## Download
+[![GitHub release (latest SemVer)](https://img.shields.io/github/v/release/changbowen/DesktopNote)](https://github.com/changbowen/DesktopNote/releases/latest/download/DesktopNote.zip)
+
+If you really like it [![PayPal](https://img.shields.io/badge/%24-PayPal-blue.svg)](https://www.paypal.me/BowenChang) or [支付宝](https://user-images.githubusercontent.com/15975872/29361889-175fef58-82bc-11e7-9e3b-ed3c748456b8.png)
+
+
 ## Screenshot
 <img src="https://i.imgur.com/1DdJ4Sr.png" alt=""/>
 
@@ -39,8 +45,10 @@ The only **simple** yet **rich-featured** desktop note app you'll ever need for 
 - 分区：右键弹出的格式栏底部新增「添加分区」按钮，把当前便签分割成并排的独立分区（再次点击继续增加一列；每个笔记的分区随该笔记一起保存）。「关闭分区」会关闭光标所在分区并把其内容合并到相邻分区；光标放在某个分区后用「分区变窄 / 分区加宽」单独调整该分区宽度（其他分区按比例自动分配剩余宽度）。每个分区各自排版，一边的数值/文字变长变短不再挤动另一边的文字；公式、汇率自动换算与复制选中在所有分区中同样有效。
 - Excel / 全球汇率模块总开关：右键格式栏底部新增「启用 Excel / 全球汇率功能」总开关（全局设置，默认开启）。关闭后 `ƒx` 公式栏、`Ctrl+Alt+鼠标左键`、双击编辑数字/公式、公式重算与汇率自动换算、汇率自动更新和提示都会暂停并禁用（已有公式单元格编码与汇率缓存保留），重新开启后立即重新拉取一次汇率并重算所有便签。
 - 复制纯净内容：在便签里选中内容后按 `Ctrl+C` 复制到剪贴板时，会自动去掉公式单元格的隐藏编码，只复制用户看到的普通文字、数值和公式结果；粘贴到记事本、其他书签软件或聊天窗口里不会出现乱码小方块。便签内部保存的公式不受影响。
+- 自由排版模式（实验分支）：右键格式栏底部新增「自由排版模式（文本容器）」开关（每个便签单独保存）。打开后便签正文会进入画布，可在画布任意空白位置单击新建文本容器，也可在已有容器里直接输入或按 `Ctrl+V` 粘贴文字；鼠标悬停或焦点在容器内时显示边框与 8 个缩放手柄，拖动顶部细条可移动容器，拖动手柄可调整容器大小，点右上角 `×` 删除容器。容器支持 `Ctrl+C / Ctrl+X / Ctrl+V` 纯文本复制粘贴；再次取消勾选会把所有容器按从上到下、从左到右的顺序合并回普通排版。切回普通排版后可继续使用公式、分区、汇率等功能（自由排版模式中的文本容器不参与实时汇率/公式重算，退出合并回普通排版时才会重算）。
 
 ## 原作者信息
 - 原作者：Bowen Chang（GitHub：[@changbowen](https://github.com/changbowen)）
 - 原项目：[changbowen/DesktopNote](https://github.com/changbowen/DesktopNote)
 - 本仓库（[laozixh/DesktopNote](https://github.com/laozixh/DesktopNote)）是在原项目基础上修改和扩展的版本，新增功能见上文。
+- 支持原作者：[PayPal](https://www.paypal.me/BowenChang)

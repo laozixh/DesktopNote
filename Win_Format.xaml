@@ -53,6 +53,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <ContentControl Grid.Column="0" Grid.Row="0" Grid.ColumnSpan="6">
@@ -174,6 +175,10 @@
         <CheckBox x:Name="CB_ExcelRateModule" Grid.Column="0" Grid.Row="11" Grid.ColumnSpan="7"
                   Content="{StaticResource label_excel_rate_module}" Click="ExcelRateModule_Click"
                   ToolTip="{StaticResource tooltip_excel_rate_module}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  Margin="2,3,0,0"/>
+        <CheckBox x:Name="CB_FreeCanvasMode" Grid.Column="0" Grid.Row="12" Grid.ColumnSpan="7"
+                  Content="{StaticResource label_free_canvas_mode}" Click="FreeCanvasMode_Click"
+                  ToolTip="{StaticResource tooltip_free_canvas_mode}" HorizontalAlignment="Left" VerticalAlignment="Center"
                   Margin="2,3,0,0"/>
     </Grid>
 </l:RoundedWindow>

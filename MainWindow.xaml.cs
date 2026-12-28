@@ -1310,6 +1310,7 @@ namespace DesktopNote
                 Setting.Save();
             }
             App.MainWindows.Add(this);
+            InitializeFreeCanvasFromSetting();
         }
 
         private void CurrentSetting_PropertyChanged(object sender, PropertyChangedEventArgs e)

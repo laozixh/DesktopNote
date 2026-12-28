@@ -58,6 +58,7 @@ namespace DesktopNote
         {
             WinAPI.BringToTop(this);
             if (CB_DoubleClickEdit != null) CB_DoubleClickEdit.IsChecked = MainWin.CurrentSetting.DoubleClickEdit;
+            if (CB_FreeCanvasMode != null) CB_FreeCanvasMode.IsChecked = MainWin.CurrentSetting.FreeCanvasMode;
             SyncModuleControls();
             //load filename
             WTB_FileName.Text = MainWin.CurrentSetting.Doc_FileName;
@@ -317,6 +318,12 @@ namespace DesktopNote
         {
             MainWin.CurrentSetting.DoubleClickEdit = CB_DoubleClickEdit.IsChecked == true;
             MainWin.TriggerAutoSave();
+        }
+
+        private void FreeCanvasMode_Click(object sender, RoutedEventArgs e)
+        {
+            bool enabled = CB_FreeCanvasMode.IsChecked == true;
+            MainWin.SetFreeCanvasMode(enabled);
         }
     }
 }
