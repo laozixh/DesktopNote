@@ -268,7 +268,10 @@ namespace DesktopNote
                 PaperColor = refSetting.PaperColor;
                 FormulaVariables = refSetting.FormulaVariables;
                 DoubleClickEdit = refSetting.DoubleClickEdit;
-                FreeCanvasMode = refSetting.FreeCanvasMode;
+                // 自由排版模式与容器布局按笔记单独控制：新笔记不继承参照笔记的自由排版状态
+                FreeCanvasMode = false;
+                FreeCanvasData = "";
+                FreeCanvasBaseHash = "";
             }
             else Reset();
         }

@@ -5,7 +5,6 @@ using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -21,7 +20,8 @@ namespace DesktopNote
         internal double Top;
         internal double Width;
         internal double Height;
-        internal string Content;
+        internal string Title = "";
+        internal string Content = "";
     }
 
     /// <summary>Serializes free-layout containers to XML. Each container's rich text is stored as a XamlPackage (base64).</summary>
@@ -67,7 +67,7 @@ namespace DesktopNote
 
         internal static string Serialize(IEnumerable<FreeCanvasBoxData> boxes)
         {
-            var root = new XElement("FreeCanvas", new XAttribute("Version", "1"));
+            var root = new XElement("FreeCanvas", new XAttribute("Version", "2"));
             if (boxes != null) {
                 foreach (FreeCanvasBoxData b in boxes) {
                     if (b == null) continue;
@@ -76,6 +76,7 @@ namespace DesktopNote
                         new XAttribute("y", b.Top.ToString("R", Inv)),
                         new XAttribute("w", b.Width.ToString("R", Inv)),
                         new XAttribute("h", b.Height.ToString("R", Inv)),
+                        new XAttribute("t", b.Title ?? ""),
                         new XAttribute("c", b.Content ?? "")));
                 }
             }
@@ -90,16 +91,17 @@ namespace DesktopNote
                 XElement root = XElement.Parse(xml);
                 if (root == null || root.Name.LocalName != "FreeCanvas") return false;
                 foreach (XElement el in root.Elements("Box")) {
-                    double x = 0, y = 0, w = 180, h = 50;
+                    double x = 0, y = 0, w = 180, h = 0;
                     if (!double.TryParse((string)el.Attribute("x"), NumberStyles.Float, Inv, out x)) x = 0;
                     if (!double.TryParse((string)el.Attribute("y"), NumberStyles.Float, Inv, out y)) y = 0;
                     if (!double.TryParse((string)el.Attribute("w"), NumberStyles.Float, Inv, out w) || w <= 0) w = 180;
-                    if (!double.TryParse((string)el.Attribute("h"), NumberStyles.Float, Inv, out h) || h <= 0) h = 50;
+                    if (!double.TryParse((string)el.Attribute("h"), NumberStyles.Float, Inv, out h)) h = 0;
                     var box = new FreeCanvasBoxData();
                     box.Left = x;
                     box.Top = y;
                     box.Width = Math.Max(MinWidth, w);
-                    box.Height = Math.Max(MinHeight, h);
+                    box.Height = 0; // 高度由容器宽度和内容自动决定
+                    box.Title = (string)el.Attribute("t") ?? "";
                     box.Content = (string)el.Attribute("c") ?? "";
                     boxes.Add(box);
                 }
@@ -112,7 +114,7 @@ namespace DesktopNote
         }
     }
 
-    /// <summary>A draggable, resizable text container shown in free-layout mode.</summary>
+    /// <summary>A draggable, width-resizable text container shown in free-layout mode. Height is automatic.</summary>
     internal sealed class FreeCanvasItem
     {
         internal readonly Border Root;
@@ -123,17 +125,29 @@ namespace DesktopNote
         private readonly Action changed;
         private readonly Action<FreeCanvasItem> activateRequested;
         private readonly Action<FreeCanvasItem> deleteRequested;
+        private readonly Action openFormatWindow;
+        private readonly string deleteTooltip;
         private readonly Grid rootGrid;
-        private readonly Border dragBar;
+        private readonly Border titleBar;
+        private readonly TextBlock titleText;
+        private readonly TextBox titleEditor;
         private readonly TextBlock closeButton;
-        private readonly Thumb[] thumbs = new Thumb[8];
+        private readonly Border leftGrip;
+        private readonly Border rightGrip;
         private readonly Brush accentBrush;
         private readonly Brush accentDarkBrush;
         private bool loading;
         private bool dragging;
+        private bool dragMoved;
         private Point dragStartPoint;
         private double dragStartLeft;
         private double dragStartTop;
+        private bool resizing;
+        private bool resizeLeftEdge;
+        private double resizeStartWidth;
+        private double resizeStartLeft;
+        private Point resizeStartPoint;
+        private bool editingTitle;
 
         internal FreeCanvasItem(Canvas host, FreeCanvasBoxData data, Action changed,
             Action<FreeCanvasItem> activateRequested, Action<FreeCanvasItem> deleteRequested, Action openFormatWindow, string deleteTooltip)
@@ -143,8 +157,10 @@ namespace DesktopNote
             this.changed = changed;
             this.activateRequested = activateRequested;
             this.deleteRequested = deleteRequested;
+            this.openFormatWindow = openFormatWindow;
+            this.deleteTooltip = deleteTooltip;
             if (this.Model.Width < FreeCanvasCodec.MinWidth) this.Model.Width = FreeCanvasCodec.MinWidth;
-            if (this.Model.Height < FreeCanvasCodec.MinHeight) this.Model.Height = FreeCanvasCodec.MinHeight;
+            if (this.Model.Title == null) this.Model.Title = "";
             accentBrush = MakeFrozenBrush(Color.FromRgb(0x4A, 0x90, 0xD9));
             accentDarkBrush = MakeFrozenBrush(Color.FromRgb(0x2F, 0x6F, 0xB5));
 
@@ -155,34 +171,66 @@ namespace DesktopNote
                 BorderBrush = Brushes.Transparent,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(3),
-                Width = this.Model.Width,
-                Height = this.Model.Height
+                Width = this.Model.Width
+                // 不设置 Height：高度随内容自动增长/缩短
             };
             Canvas.SetLeft(Root, this.Model.Left);
             Canvas.SetTop(Root, this.Model.Top);
 
             rootGrid = new Grid();
-            rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(14) });
-            rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             Root.Child = rootGrid;
 
-            dragBar = new Border {
-                Background = MakeFrozenBrush(Color.FromArgb(110, 0x4A, 0x90, 0xD9)),
+            // ---- 标题栏（拖动 + 双击编辑标题 + 单击全选内容） ----
+            titleBar = new Border {
+                Background = MakeFrozenBrush(Color.FromArgb(90, 0x4A, 0x90, 0xD9)),
                 Cursor = Cursors.SizeAll,
-                Opacity = 0
+                MinHeight = 18,
+                Visibility = Visibility.Collapsed
             };
-            Grid.SetRow(dragBar, 0);
+            Grid.SetRow(titleBar, 0);
             var barGrid = new Grid();
+            barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var grip = new TextBlock {
                 Text = "⋮⋮",
                 FontSize = 9,
                 Foreground = accentDarkBrush,
-                Margin = new Thickness(4, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
+                Margin = new Thickness(4, 0, 2, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false
             };
+            Grid.SetColumn(grip, 0);
             barGrid.Children.Add(grip);
+
+            titleText = new TextBlock {
+                FontSize = 10,
+                Foreground = accentDarkBrush,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(2, 0, 2, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                IsHitTestVisible = false
+            };
+            if (!string.IsNullOrEmpty(this.Model.Title)) titleText.Text = this.Model.Title;
+            Grid.SetColumn(titleText, 1);
+            barGrid.Children.Add(titleText);
+
+            titleEditor = new TextBox {
+                FontSize = 10,
+                Foreground = accentDarkBrush,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(0),
+                Margin = new Thickness(2, 0, 2, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                VerticalContentAlignment = VerticalAlignment.Center,
+                Visibility = Visibility.Collapsed
+            };
+            Grid.SetColumn(titleEditor, 1);
+            barGrid.Children.Add(titleEditor);
+
             closeButton = new TextBlock {
                 Text = "×",
                 FontSize = 13,
@@ -191,21 +239,23 @@ namespace DesktopNote
                 Background = Brushes.Transparent,
                 Cursor = Cursors.Hand,
                 ToolTip = deleteTooltip,
-                Margin = new Thickness(5, 0, 5, 0),
+                Margin = new Thickness(5, 0, 9, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Visibility = Visibility.Collapsed
             };
-            Grid.SetColumn(closeButton, 1);
+            Grid.SetColumn(closeButton, 2);
             barGrid.Children.Add(closeButton);
-            dragBar.Child = barGrid;
-            rootGrid.Children.Add(dragBar);
 
+            titleBar.Child = barGrid;
+            rootGrid.Children.Add(titleBar);
+
+            // ---- 文本编辑区 ----
             Editor = new RichTextBox {
                 BorderThickness = new Thickness(0),
                 Background = Brushes.Transparent,
                 Padding = new Thickness(3, 1, 3, 2),
                 AcceptsReturn = true,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 IsInactiveSelectionHighlightEnabled = true,
                 ContextMenu = null
@@ -223,11 +273,16 @@ namespace DesktopNote
                 FreeCanvasCodec.LoadDocument(Editor.Document, this.Model.Content);
             Editor.Document.PagePadding = new Thickness(0);
 
-            AddThumbs();
+            BuildEditorContextMenu();
+
+            // ---- 左右边框调整宽度（不显示 8 格手柄） ----
+            leftGrip = CreateGrip(true);
+            rightGrip = CreateGrip(false);
 
             Root.MouseEnter += delegate { UpdateChrome(); };
             Root.MouseLeave += delegate { UpdateChrome(); };
             Root.PreviewMouseRightButtonDown += delegate(object s, MouseButtonEventArgs e) {
+                if (IsDescendantOrSelf(Editor, e.OriginalSource)) return; // 文本区使用自己的右键菜单（复制/粘贴/全选）
                 e.Handled = true;
                 if (openFormatWindow != null) openFormatWindow();
             };
@@ -235,15 +290,28 @@ namespace DesktopNote
                 ActivateItem();
                 UpdateChrome();
             };
-            Editor.LostKeyboardFocus += delegate { UpdateChrome(); };
+            Editor.LostKeyboardFocus += delegate {
+                UpdateChrome();
+                ScheduleRemoveIfEmpty();
+            };
             Editor.TextChanged += delegate {
-                if (!loading) RaiseChanged();
+                if (loading) return;
+                UpdateChrome();
+                RaiseChanged();
             };
             Editor.PreviewKeyDown += Editor_PreviewKeyDown;
 
-            dragBar.MouseLeftButtonDown += DragBar_MouseLeftButtonDown;
-            dragBar.MouseMove += DragBar_MouseMove;
-            dragBar.MouseLeftButtonUp += DragBar_MouseLeftButtonUp;
+            titleBar.PreviewMouseLeftButtonDown += TitleBar_PreviewMouseLeftButtonDown;
+            titleBar.PreviewMouseMove += TitleBar_PreviewMouseMove;
+            titleBar.PreviewMouseLeftButtonUp += TitleBar_PreviewMouseLeftButtonUp;
+            titleBar.LostMouseCapture += delegate {
+                if (dragging) {
+                    dragging = false;
+                    UpdateChrome();
+                }
+            };
+            titleEditor.KeyDown += TitleEditor_KeyDown;
+            titleEditor.LostKeyboardFocus += delegate { if (editingTitle) CommitTitle(); };
             closeButton.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) {
                 e.Handled = true;
                 if (deleteRequested != null) deleteRequested(this);
@@ -260,45 +328,94 @@ namespace DesktopNote
             return b;
         }
 
-        private void AddThumbs()
+        private static string Res(string key, string fallback)
         {
-            AddThumb(0, -1, -1, HorizontalAlignment.Left, VerticalAlignment.Top, Cursors.SizeNWSE);
-            AddThumb(1, 0, -1, HorizontalAlignment.Center, VerticalAlignment.Top, Cursors.SizeNS);
-            AddThumb(2, 1, -1, HorizontalAlignment.Right, VerticalAlignment.Top, Cursors.SizeNESW);
-            AddThumb(3, -1, 0, HorizontalAlignment.Left, VerticalAlignment.Center, Cursors.SizeWE);
-            AddThumb(4, 1, 0, HorizontalAlignment.Right, VerticalAlignment.Center, Cursors.SizeWE);
-            AddThumb(5, -1, 1, HorizontalAlignment.Left, VerticalAlignment.Bottom, Cursors.SizeNESW);
-            AddThumb(6, 0, 1, HorizontalAlignment.Center, VerticalAlignment.Bottom, Cursors.SizeNS);
-            AddThumb(7, 1, 1, HorizontalAlignment.Right, VerticalAlignment.Bottom, Cursors.SizeNWSE);
+            try {
+                ResourceDictionary res = App.Res;
+                if (res != null) {
+                    object o = res[key];
+                    string s = o as string;
+                    if (s != null) return s;
+                }
+            }
+            catch { }
+            return fallback;
         }
 
-        private void AddThumb(int index, int hSign, int vSign, HorizontalAlignment ha, VerticalAlignment va, Cursor cursor)
+        private static bool IsDescendantOrSelf(DependencyObject ancestor, object source)
         {
-            double left = ha == HorizontalAlignment.Left ? -4 : 0;
-            double right = ha == HorizontalAlignment.Right ? -4 : 0;
-            double top = va == VerticalAlignment.Top ? -4 : 0;
-            double bottom = va == VerticalAlignment.Bottom ? -4 : 0;
-            var thumb = new Thumb {
+            if (ancestor == null) return false;
+            DependencyObject d = source as DependencyObject;
+            while (d != null) {
+                if (ReferenceEquals(d, ancestor)) return true;
+                DependencyObject parent = null;
+                try { parent = VisualTreeHelper.GetParent(d); }
+                catch { }
+                if (parent == null) {
+                    try { parent = LogicalTreeHelper.GetParent(d); }
+                    catch { }
+                }
+                d = parent;
+            }
+            return false;
+        }
+
+        private Border CreateGrip(bool left)
+        {
+            var grip = new Border {
                 Width = 7,
-                Height = 7,
-                Background = accentBrush,
-                BorderBrush = accentDarkBrush,
-                BorderThickness = new Thickness(1),
-                Cursor = cursor,
+                Background = Brushes.Transparent,
+                Cursor = Cursors.SizeWE,
                 Visibility = Visibility.Collapsed,
-                HorizontalAlignment = ha,
-                VerticalAlignment = va,
-                Margin = new Thickness(left, top, right, bottom)
+                HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Stretch
             };
-            Grid.SetRowSpan(thumb, 2);
-            int hs = hSign;
-            int vs = vSign;
-            thumb.DragDelta += delegate(object s, DragDeltaEventArgs e) {
-                ResizeBy(hs, vs, e.HorizontalChange, e.VerticalChange);
+            Grid.SetRowSpan(grip, 2);
+            Panel.SetZIndex(grip, 50);
+            bool isLeft = left;
+            grip.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { BeginResize(isLeft, s as Border, e); };
+            grip.MouseMove += Grip_MouseMove;
+            grip.MouseLeftButtonUp += Grip_MouseLeftButtonUp;
+            grip.LostMouseCapture += delegate {
+                if (resizing) {
+                    resizing = false;
+                    UpdateChrome();
+                    RaiseChanged();
+                }
             };
-            thumb.DragCompleted += delegate { RaiseChanged(); };
-            thumbs[index] = thumb;
-            rootGrid.Children.Add(thumb);
+            rootGrid.Children.Add(grip);
+            return grip;
+        }
+
+        private void BuildEditorContextMenu()
+        {
+            var menu = new ContextMenu();
+            var copy = new MenuItem { Header = Res("free_canvas_copy", "复制 / Copy"), Command = ApplicationCommands.Copy, CommandTarget = Editor };
+            var cut = new MenuItem { Header = Res("free_canvas_cut", "剪切 / Cut"), Command = ApplicationCommands.Cut, CommandTarget = Editor };
+            var paste = new MenuItem { Header = Res("free_canvas_paste", "粘贴 / Paste"), Command = ApplicationCommands.Paste, CommandTarget = Editor };
+            var selectAll = new MenuItem { Header = Res("free_canvas_select_all", "全选 / Select all"), Command = ApplicationCommands.SelectAll, CommandTarget = Editor };
+            var delete = new MenuItem { Header = deleteTooltip, CommandTarget = Editor };
+            delete.Click += delegate { if (deleteRequested != null) deleteRequested(this); };
+            menu.Items.Add(copy);
+            menu.Items.Add(cut);
+            menu.Items.Add(paste);
+            menu.Items.Add(selectAll);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(delete);
+            Editor.ContextMenu = menu;
+
+            Editor.CommandBindings.Add(new CommandBinding(ApplicationCommands.Copy,
+                delegate(object s, ExecutedRoutedEventArgs e) { CopySelection(); e.Handled = true; },
+                delegate(object s, CanExecuteRoutedEventArgs e) { e.CanExecute = !Editor.Selection.IsEmpty; e.Handled = true; }));
+            Editor.CommandBindings.Add(new CommandBinding(ApplicationCommands.Cut,
+                delegate(object s, ExecutedRoutedEventArgs e) { CutSelection(); e.Handled = true; },
+                delegate(object s, CanExecuteRoutedEventArgs e) { e.CanExecute = !Editor.Selection.IsEmpty; e.Handled = true; }));
+            Editor.CommandBindings.Add(new CommandBinding(ApplicationCommands.Paste,
+                delegate(object s, ExecutedRoutedEventArgs e) { PasteClipboard(); e.Handled = true; },
+                delegate(object s, CanExecuteRoutedEventArgs e) { e.CanExecute = Clipboard.ContainsText(); e.Handled = true; }));
+            Editor.CommandBindings.Add(new CommandBinding(ApplicationCommands.SelectAll,
+                delegate(object s, ExecutedRoutedEventArgs e) { Editor.SelectAll(); e.Handled = true; },
+                delegate(object s, CanExecuteRoutedEventArgs e) { e.CanExecute = true; e.Handled = true; }));
         }
 
         internal void ApplyTextStyle(FontFamily fontFamily, double fontSize, Brush foreground)
@@ -316,10 +433,15 @@ namespace DesktopNote
             Editor.Dispatcher.BeginInvoke(new Action(delegate {
                 try {
                     Editor.Focus();
-                    Editor.CaretPosition = Editor.Document.ContentEnd;
+                    Editor.CaretPosition = Editor.Document.ContentStart;
                 }
                 catch { }
             }), DispatcherPriority.Input);
+        }
+
+        internal void CommitPendingEdits()
+        {
+            if (editingTitle) CommitTitle();
         }
 
         private void ActivateItem()
@@ -329,13 +451,15 @@ namespace DesktopNote
 
         internal void UpdateChrome()
         {
-            bool show = Root.IsMouseOver || Editor.IsKeyboardFocused || dragging;
+            bool hasContent = !IsEffectivelyEmpty();
+            bool show = hasContent && (Root.IsMouseOver || Editor.IsKeyboardFocused || dragging || resizing || editingTitle);
             Root.BorderBrush = show ? accentBrush : Brushes.Transparent;
-            dragBar.Opacity = show ? 1 : 0;
+            bool titleVisible = show || !string.IsNullOrEmpty(Model.Title);
+            titleBar.Visibility = titleVisible ? Visibility.Visible : Visibility.Collapsed;
+            titleBar.Opacity = show ? 1 : 0.55;
             closeButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            for (int i = 0; i < thumbs.Length; i++) {
-                if (thumbs[i] != null) thumbs[i].Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            }
+            leftGrip.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            rightGrip.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void RaiseChanged()
@@ -343,102 +467,226 @@ namespace DesktopNote
             if (changed != null) changed();
         }
 
+        private void ScheduleRemoveIfEmpty()
+        {
+            Editor.Dispatcher.BeginInvoke(new Action(delegate {
+                if (IsEffectivelyEmpty() && string.IsNullOrEmpty(Model.Title) && !editingTitle && !Root.IsMouseOver) {
+                    if (deleteRequested != null) deleteRequested(this);
+                }
+            }), DispatcherPriority.Background);
+        }
+
+        // ---- 复制 / 剪切 / 粘贴（纯文本，去掉隐藏公式标记） ----
+        private void CopySelection()
+        {
+            if (Editor.Selection == null || Editor.Selection.IsEmpty) return;
+            string text;
+            try { text = FormulaCodec.StripAllHidden(Editor.Selection.Text); }
+            catch { text = Editor.Selection.Text; }
+            if (string.IsNullOrEmpty(text)) return;
+            try { Clipboard.SetDataObject(text, true); }
+            catch {
+                try { Clipboard.SetText(text); } catch { }
+            }
+        }
+
+        private void CutSelection()
+        {
+            if (Editor.Selection == null || Editor.Selection.IsEmpty) return;
+            CopySelection();
+            try { Editor.Selection.Text = ""; } catch { }
+        }
+
+        private void PasteClipboard()
+        {
+            try {
+                if (!Clipboard.ContainsText()) return;
+                string txt = FormulaCodec.StripAllHidden(Clipboard.GetText());
+                Editor.Selection.Text = txt;
+                TextPointer end = Editor.Selection.End;
+                Editor.Selection.Select(end, end);
+                Editor.Focus();
+                UpdateChrome();
+                RaiseChanged();
+            }
+            catch { }
+        }
+
         private void Editor_PreviewKeyDown(object sender, KeyEventArgs e)
         {
             if (Keyboard.Modifiers != ModifierKeys.Control) return;
             if (e.Key == Key.C) {
-                if (!Editor.Selection.IsEmpty) {
-                    try { Clipboard.SetText(FormulaCodec.StripAllHidden(Editor.Selection.Text)); }
-                    catch { }
-                }
+                CopySelection();
                 e.Handled = true;
             }
             else if (e.Key == Key.X) {
-                if (!Editor.Selection.IsEmpty) {
-                    try { Clipboard.SetText(FormulaCodec.StripAllHidden(Editor.Selection.Text)); }
-                    catch { }
-                    Editor.Selection.Text = "";
-                }
+                CutSelection();
                 e.Handled = true;
             }
             else if (e.Key == Key.V) {
-                try {
-                    if (Clipboard.ContainsText()) {
-                        string txt = FormulaCodec.StripAllHidden(Clipboard.GetText());
-                        Editor.Selection.Text = txt;
-                        TextPointer end = Editor.Selection.End;
-                        Editor.Selection.Select(end, end);
-                    }
-                }
-                catch { }
+                PasteClipboard();
                 e.Handled = true;
             }
         }
 
-        private void DragBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        // ---- 标题栏：拖动/单击全选/双击编辑标题 ----
+        private void TitleBar_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            if (e.ChangedButton != MouseButton.Left) return;
+            if (IsDescendantOrSelf(closeButton, e.OriginalSource)) return;
+            if (IsDescendantOrSelf(titleEditor, e.OriginalSource) || editingTitle) return;
+
             ActivateItem();
+            if (e.ClickCount >= 2) {
+                BeginTitleEdit();
+                e.Handled = true;
+                return;
+            }
             dragging = true;
+            dragMoved = false;
             dragStartPoint = e.GetPosition(host);
             dragStartLeft = Model.Left;
             dragStartTop = Model.Top;
-            dragBar.CaptureMouse();
+            titleBar.CaptureMouse();
             e.Handled = true;
         }
 
-        private void DragBar_MouseMove(object sender, MouseEventArgs e)
+        private void TitleBar_PreviewMouseMove(object sender, MouseEventArgs e)
         {
             if (!dragging) return;
             Point p = e.GetPosition(host);
-            double nl = dragStartLeft + (p.X - dragStartPoint.X);
-            double nt = dragStartTop + (p.Y - dragStartPoint.Y);
+            double dx = p.X - dragStartPoint.X;
+            double dy = p.Y - dragStartPoint.Y;
+            if (!dragMoved && Math.Abs(dx) < 3 && Math.Abs(dy) < 3) return;
+            dragMoved = true;
+            double nl = dragStartLeft + dx;
+            double nt = dragStartTop + dy;
             if (nl < 0) nl = 0;
             if (nt < 0) nt = 0;
             Model.Left = nl;
             Model.Top = nt;
             ApplyLayout();
+            UpdateChrome();
         }
 
-        private void DragBar_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        private void TitleBar_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
             if (!dragging) return;
+            bool moved = dragMoved;
             dragging = false;
-            dragBar.ReleaseMouseCapture();
+            dragMoved = false;
+            if (titleBar.IsMouseCaptured) titleBar.ReleaseMouseCapture();
             e.Handled = true;
-            RaiseChanged();
+            if (moved) {
+                RaiseChanged();
+            }
+            else {
+                Editor.Dispatcher.BeginInvoke(new Action(delegate {
+                    try {
+                        Editor.Focus();
+                        Editor.SelectAll();
+                    }
+                    catch { }
+                }), DispatcherPriority.Input);
+            }
+            UpdateChrome();
         }
 
-        private void ResizeBy(int hSign, int vSign, double dx, double dy)
+        private void BeginTitleEdit()
         {
-            if (hSign != 0) {
-                if (hSign > 0) {
-                    Model.Width += dx;
-                    if (Model.Width < FreeCanvasCodec.MinWidth) Model.Width = FreeCanvasCodec.MinWidth;
+            editingTitle = true;
+            titleEditor.Text = Model.Title ?? "";
+            titleText.Visibility = Visibility.Collapsed;
+            titleEditor.Visibility = Visibility.Visible;
+            titleEditor.Dispatcher.BeginInvoke(new Action(delegate {
+                try {
+                    titleEditor.Focus();
+                    titleEditor.SelectAll();
                 }
-                else {
-                    double newWidth = Model.Width - dx;
+                catch { }
+            }), DispatcherPriority.Input);
+            UpdateChrome();
+        }
+
+        private void TitleEditor_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter) {
+                CommitTitle();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape) {
+                CancelTitleEdit();
+                e.Handled = true;
+            }
+        }
+
+        private void CommitTitle()
+        {
+            if (!editingTitle) return;
+            editingTitle = false;
+            titleEditor.Visibility = Visibility.Collapsed;
+            titleText.Visibility = Visibility.Visible;
+            string title = (titleEditor.Text ?? "").Trim();
+            if (!string.Equals(Model.Title, title, StringComparison.Ordinal)) {
+                Model.Title = title;
+                titleText.Text = title;
+                RaiseChanged();
+            }
+            UpdateChrome();
+        }
+
+        private void CancelTitleEdit()
+        {
+            editingTitle = false;
+            titleEditor.Visibility = Visibility.Collapsed;
+            titleText.Visibility = Visibility.Visible;
+            UpdateChrome();
+        }
+
+        // ---- 宽度调整：按左右边框拖动，高度自动 ----
+        private void BeginResize(bool left, Border grip, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left || grip == null) return;
+            ActivateItem();
+            resizing = true;
+            resizeLeftEdge = left;
+            resizeStartPoint = e.GetPosition(host);
+            resizeStartWidth = Model.Width;
+            resizeStartLeft = Model.Left;
+            grip.CaptureMouse();
+            e.Handled = true;
+        }
+
+        private void Grip_MouseMove(object sender, MouseEventArgs e)
+        {
+            if (!resizing) return;
+            Point p = e.GetPosition(host);
+            double dx = p.X - resizeStartPoint.X;
+            double newWidth = resizeLeftEdge ? resizeStartWidth - dx : resizeStartWidth + dx;
+            if (newWidth < FreeCanvasCodec.MinWidth) newWidth = FreeCanvasCodec.MinWidth;
+            double newLeft = resizeStartLeft;
+            if (resizeLeftEdge) {
+                newLeft = resizeStartLeft + (resizeStartWidth - newWidth);
+                if (newLeft < 0) {
+                    newWidth += newLeft;
+                    newLeft = 0;
                     if (newWidth < FreeCanvasCodec.MinWidth) newWidth = FreeCanvasCodec.MinWidth;
-                    double newLeft = Model.Left + Model.Width - newWidth;
-                    if (newLeft < 0) newLeft = 0;
-                    Model.Left = newLeft;
-                    Model.Width = newWidth;
                 }
             }
-            if (vSign != 0) {
-                if (vSign > 0) {
-                    Model.Height += dy;
-                    if (Model.Height < FreeCanvasCodec.MinHeight) Model.Height = FreeCanvasCodec.MinHeight;
-                }
-                else {
-                    double newHeight = Model.Height - dy;
-                    if (newHeight < FreeCanvasCodec.MinHeight) newHeight = FreeCanvasCodec.MinHeight;
-                    double newTop = Model.Top + Model.Height - newHeight;
-                    if (newTop < 0) newTop = 0;
-                    Model.Top = newTop;
-                    Model.Height = newHeight;
-                }
-            }
+            Model.Width = newWidth;
+            Model.Left = newLeft;
             ApplyLayout();
+        }
+
+        private void Grip_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!resizing) return;
+            resizing = false;
+            var grip = sender as Border;
+            if (grip != null && grip.IsMouseCaptured) grip.ReleaseMouseCapture();
+            e.Handled = true;
+            RaiseChanged();
+            UpdateChrome();
         }
 
         internal void ApplyLayout()
@@ -446,7 +694,8 @@ namespace DesktopNote
             Canvas.SetLeft(Root, Model.Left);
             Canvas.SetTop(Root, Model.Top);
             Root.Width = Math.Max(FreeCanvasCodec.MinWidth, Model.Width);
-            Root.Height = Math.Max(FreeCanvasCodec.MinHeight, Model.Height);
+            Root.Height = double.NaN; // 自动高度
+            Model.Height = 0;
         }
 
         internal bool IsEffectivelyEmpty()
@@ -563,16 +812,14 @@ namespace DesktopNote
                 canvas.UpdateLayout();
             }
             double cw = canvas != null ? canvas.ActualWidth : 0;
-            double ch = canvas != null ? canvas.ActualHeight : 0;
             if (double.IsNaN(cw) || double.IsInfinity(cw) || cw <= 0) cw = 260;
-            if (double.IsNaN(ch) || double.IsInfinity(ch) || ch <= 0) ch = 140;
             double w = Math.Max(180, cw - 28);
-            double h = Math.Max(70, ch - 28);
             var box = new FreeCanvasBoxData {
                 Left = 12,
                 Top = 12,
                 Width = w,
-                Height = h,
+                Height = 0,
+                Title = "",
                 Content = mainEditor != null ? FreeCanvasCodec.SaveDocument(mainEditor.Document) : ""
             };
             var boxes = new List<FreeCanvasBoxData>();
@@ -597,15 +844,10 @@ namespace DesktopNote
             var item = new FreeCanvasItem(canvas, data, OnItemChanged, OnItemActivated, OnItemDeleted, openFormatWindow, deleteTooltip);
             if (mainEditor != null) item.ApplyTextStyle(mainEditor.FontFamily, mainEditor.FontSize, mainEditor.Foreground);
             items.Add(item);
-            panelAdd(item);
+            canvas.Children.Add(item.Root);
             Panel.SetZIndex(item.Root, zCounter++);
             item.UpdateChrome();
             return item;
-        }
-
-        private void panelAdd(FreeCanvasItem item)
-        {
-            canvas.Children.Add(item.Root);
         }
 
         internal FreeCanvasItem CreateNewBoxAt(Point p, bool focus)
@@ -615,7 +857,7 @@ namespace DesktopNote
             double y = p.Y;
             if (x < 0) x = 0;
             if (y < 0) y = 0;
-            var data = new FreeCanvasBoxData { Left = x, Top = y, Width = 180, Height = 56, Content = "" };
+            var data = new FreeCanvasBoxData { Left = x, Top = y, Width = 180, Height = 0, Title = "", Content = "" };
             FreeCanvasItem item = AddItem(data);
             OnItemActivated(item);
             if (focus) item.FocusEditor();
@@ -651,11 +893,25 @@ namespace DesktopNote
             RaiseChanged();
         }
 
+        private void RemoveEmptyItems()
+        {
+            var empty = new List<FreeCanvasItem>();
+            foreach (FreeCanvasItem item in items) {
+                if (item.IsEffectivelyEmpty() && string.IsNullOrEmpty(item.Model.Title)) empty.Add(item);
+            }
+            foreach (FreeCanvasItem item in empty) {
+                canvas.Children.Remove(item.Root);
+                items.Remove(item);
+                if (activeItem == item) activeItem = null;
+            }
+        }
+
         private void Canvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
             if (!modeActive) return;
             if (e.ChangedButton != MouseButton.Left) return;
             if (!ReferenceEquals(e.OriginalSource, canvas)) return;
+            RemoveEmptyItems();
             Point p = e.GetPosition(canvas);
             CreateNewBoxAt(p, true);
             e.Handled = true;
@@ -683,6 +939,8 @@ namespace DesktopNote
         {
             var models = new List<FreeCanvasBoxData>();
             foreach (FreeCanvasItem item in items) {
+                item.CommitPendingEdits();
+                if (item.IsEffectivelyEmpty() && string.IsNullOrEmpty(item.Model.Title)) continue;
                 item.Model.Content = FreeCanvasCodec.SaveDocument(item.Editor.Document);
                 models.Add(item.Model);
             }
