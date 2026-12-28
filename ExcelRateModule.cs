@@ -4,59 +4,58 @@ using System.Windows;
 namespace DesktopNote
 {
     /// <summary>
-    /// Master switch for the Excel formulas + global currency rate module.
-    /// When disabled, formula editing, recalculation, currency conversion and live rate
-    /// refreshes are paused; existing encoded formula cells and cached rates are preserved.
+    /// Excel 公式与汇率功能现在按便签单独启用（Setting.ExcelRateEnabled）。
+    /// 每条便签可以独立选择 Excel 模式或自由排版模式，但同一条便签不能同时开启两者。
+    /// 汇率数据本身由 RateFeed 全局维护和更新，供所有启用了 Excel 模式的便签共享。
     /// </summary>
     internal static class ExcelRateModule
     {
-        internal static event Action<bool> EnabledChanged;
-
-        internal static bool Enabled
+        internal static bool IsEnabledFor(MainWindow win)
         {
-            get { return global::DesktopNote.Properties.Settings.Default.ExcelRateModuleEnabled; }
+            return win != null && win.CurrentSetting != null && win.CurrentSetting.ExcelRateEnabled;
         }
 
         internal static void Initialize()
         {
-            RateFeed.SetModuleEnabled(Enabled);
+            // 汇率拉取是全局共享的，不再受某一条便签的开关影响。
+            RateFeed.SetModuleEnabled(true);
         }
 
-        internal static void SetEnabled(bool enabled)
+        /// <summary>
+        /// 切换指定便签的 Excel 模式。若该便签正处于自由排版模式则拒绝启用并返回 false。
+        /// </summary>
+        internal static bool SetEnabledFor(MainWindow win, bool enabled)
         {
-            if (Enabled != enabled) {
-                global::DesktopNote.Properties.Settings.Default.ExcelRateModuleEnabled = enabled;
-                global::DesktopNote.Properties.Settings.Default.Save();
+            if (win == null || win.CurrentSetting == null) return false;
+            if (enabled && (win.IsFreeCanvasModeActive() || win.CurrentSetting.FreeCanvasMode))
+                return false;
+            if (win.CurrentSetting.ExcelRateEnabled != enabled) {
+                win.CurrentSetting.ExcelRateEnabled = enabled;
+                win.TriggerAutoSave();
             }
-            Apply(enabled);
-        }
-
-        private static void Apply(bool enabled)
-        {
-            RateFeed.SetModuleEnabled(enabled);
             Application app = Application.Current;
             if (app == null) {
-                ApplyUi(enabled);
-                return;
+                ApplyUi(win, enabled);
+                return true;
             }
-            if (app.Dispatcher.CheckAccess()) ApplyUi(enabled);
-            else app.Dispatcher.BeginInvoke(new Action(delegate { ApplyUi(enabled); }));
+            if (app.Dispatcher.CheckAccess()) ApplyUi(win, enabled);
+            else app.Dispatcher.BeginInvoke(new Action(delegate { ApplyUi(win, enabled); }));
+            return true;
         }
 
-        private static void ApplyUi(bool enabled)
+        private static void ApplyUi(MainWindow win, bool enabled)
         {
-            if (!enabled) FormulaManager.CloseFormulaWindow();
-            if (App.MainWindows != null) {
-                foreach (MainWindow win in App.MainWindows.ToArray()) {
-                    if (win == null) continue;
-                    if (!enabled) win.CancelFormulaEditing();
-                    else if (FormulaManager.Recalculate(win)) win.TriggerAutoSave();
-                    win.RefreshModuleState();
-                }
+            if (win == null) return;
+            if (!enabled) {
+                Win_Formula formula = App.FormulaWindow;
+                if (formula != null && formula.MainWin == win) FormulaManager.CloseFormulaWindow();
+                win.CancelFormulaEditing();
             }
+            else {
+                if (FormulaManager.Recalculate(win)) win.TriggerAutoSave();
+            }
+            win.RefreshModuleState();
             if (App.FormatWindow != null) App.FormatWindow.SyncModuleControls();
-            Action<bool> handler = EnabledChanged;
-            if (handler != null) handler(enabled);
         }
     }
 }

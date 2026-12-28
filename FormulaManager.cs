@@ -442,7 +442,7 @@ namespace DesktopNote
         internal static void OpenFormulaWindow(MainWindow win, Run run, int cellIndex)
         {
             if (win == null) return;
-            if (!ExcelRateModule.Enabled) return;
+            if (!ExcelRateModule.IsEnabledFor(win)) return;
             if (run == null && win.RTB_Main != null) {
                 string ignored;
                 if (!FindFormulaCellAtPosition(win.RTB_Main.CaretPosition, out run, out cellIndex, out ignored)) {
@@ -478,7 +478,7 @@ namespace DesktopNote
         internal static void OpenLineFormulaWindow(MainWindow win, TextPointer start, TextPointer end, string amount, string resultText)
         {
             if (win == null || start == null || end == null) return;
-            if (!ExcelRateModule.Enabled) return;
+            if (!ExcelRateModule.IsEnabledFor(win)) return;
             CloseFormulaWindow();
             var range = new TextRange(start, end);
             var window = new Win_Formula(win, null, -1, range, amount, resultText);
@@ -546,10 +546,10 @@ namespace DesktopNote
         /// <summary>
         /// Replace a number in the note with a formula cell carrying its own formula.
         /// </summary>
-        internal static bool TryApplyLineFormula(TextRange target, string expectedText, string formula, IDictionary<string, double> variables, out string error)
+        internal static bool TryApplyLineFormula(TextRange target, string expectedText, string formula, IDictionary<string, double> variables, out string error, MainWindow win = null)
         {
             error = null;
-            if (!ExcelRateModule.Enabled) { error = "#MODULE_OFF"; return false; }
+            if (win != null && !ExcelRateModule.IsEnabledFor(win)) { error = "#MODULE_OFF"; return false; }
             if (target == null) { error = "#REF!"; return false; }
             string current;
             try {
@@ -580,7 +580,7 @@ namespace DesktopNote
         internal static bool TryInsert(MainWindow win, string formula, IDictionary<string, double> variables, out string error)
         {
             error = null;
-            if (!ExcelRateModule.Enabled) { error = "#MODULE_OFF"; return false; }
+            if (!ExcelRateModule.IsEnabledFor(win)) { error = "#MODULE_OFF"; return false; }
             if (win == null || win.RTB_Main == null) { error = "#REF!"; return false; }
             double value;
             if (!FormulaEngine.TryEvaluate(formula, variables, out value, out error)) return false;
@@ -596,10 +596,10 @@ namespace DesktopNote
         /// <summary>
         /// Rewrite an existing formula cell with a new formula and recalculate the whole Run.
         /// </summary>
-        internal static bool TryUpdate(Run run, int cellIndex, string formula, IDictionary<string, double> variables, out string error)
+        internal static bool TryUpdate(Run run, int cellIndex, string formula, IDictionary<string, double> variables, out string error, MainWindow win = null)
         {
             error = null;
-            if (!ExcelRateModule.Enabled) { error = "#MODULE_OFF"; return false; }
+            if (win != null && !ExcelRateModule.IsEnabledFor(win)) { error = "#MODULE_OFF"; return false; }
             if (run == null || cellIndex < 0) { error = "#REF!"; return false; }
             List<FormulaCodec.FormulaCell> cells = FormulaCodec.FindCells(run.Text);
             if (cellIndex >= cells.Count) { error = "#REF!"; return false; }
@@ -627,7 +627,7 @@ namespace DesktopNote
         {
             if (recalculating) return false;
             if (win == null || win.RTB_Main == null || win.RTB_Main.Document == null) return false;
-            if (!ExcelRateModule.Enabled) return false;
+            if (!ExcelRateModule.IsEnabledFor(win)) return false;
             recalculating = true;
             try {
                 FlowDocument doc = win.RTB_Main.Document;

@@ -132,6 +132,19 @@ namespace DesktopNote
             }
         }
 
+        private string undock_shortcut = "";
+        [NoteSetting]
+        internal string UndockShortcut
+        {
+            get => undock_shortcut;
+            set {
+                string v = value ?? "";
+                if (undock_shortcut == v) return;
+                undock_shortcut = v;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(UndockShortcut)));
+            }
+        }
+
 
         private string font;
         [NoteSetting]
@@ -208,6 +221,56 @@ namespace DesktopNote
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DoubleClickEdit)));
             }
         }
+
+        private bool excel_rate_enabled = true;
+        [NoteSetting]
+        internal bool ExcelRateEnabled
+        {
+            get => excel_rate_enabled;
+            set {
+                if (excel_rate_enabled == value) return;
+                excel_rate_enabled = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExcelRateEnabled)));
+            }
+        }
+
+        private bool freecanvas_mode = false;
+        [NoteSetting]
+        internal bool FreeCanvasMode
+        {
+            get => freecanvas_mode;
+            set {
+                if (freecanvas_mode == value) return;
+                freecanvas_mode = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FreeCanvasMode)));
+            }
+        }
+
+        private string freecanvas_data = "";
+        [NoteSetting]
+        internal string FreeCanvasData
+        {
+            get => freecanvas_data;
+            set {
+                string v = value ?? "";
+                if (freecanvas_data == v) return;
+                freecanvas_data = v;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FreeCanvasData)));
+            }
+        }
+
+        private string freecanvas_base_hash = "";
+        [NoteSetting]
+        internal string FreeCanvasBaseHash
+        {
+            get => freecanvas_base_hash;
+            set {
+                string v = value ?? "";
+                if (freecanvas_base_hash == v) return;
+                freecanvas_base_hash = v;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FreeCanvasBaseHash)));
+            }
+        }
         #endregion
 
         /// <summary>
@@ -230,6 +293,12 @@ namespace DesktopNote
                 PaperColor = refSetting.PaperColor;
                 FormulaVariables = refSetting.FormulaVariables;
                 DoubleClickEdit = refSetting.DoubleClickEdit;
+                ExcelRateEnabled = refSetting.ExcelRateEnabled;
+                // 自由排版模式与容器布局按笔记单独控制：新笔记不继承参照笔记的自由排版状态
+                FreeCanvasMode = false;
+                FreeCanvasData = "";
+                FreeCanvasBaseHash = "";
+                UndockShortcut = "";
             }
             else Reset();
         }
@@ -262,6 +331,11 @@ namespace DesktopNote
             PaperColor = (Color)ColorConverter.ConvertFromString("#FFFFF7C5");
             FormulaVariables = "";
             DoubleClickEdit = true;
+            ExcelRateEnabled = true;
+            FreeCanvasMode = false;
+            FreeCanvasData = "";
+            FreeCanvasBaseHash = "";
+            UndockShortcut = "";
         }
 
         internal string Serialize()
@@ -277,9 +351,11 @@ namespace DesktopNote
         internal void Parse(string content)
         {
             var root = XElement.Parse(content);
+            bool hasExcelRateEnabled = false;
             foreach (var ele in root.Elements()) {
                 var info = typeof(Setting).GetProperty(ele.Name.LocalName, flags);
                 if (info == null) continue;
+                if (ele.Name.LocalName == nameof(ExcelRateEnabled)) hasExcelRateEnabled = true;
                 switch (ele.Name.LocalName) {
                     case nameof(Win_Size):
                         info.SetValue(this, Size.Parse(ele.Value));
@@ -289,6 +365,8 @@ namespace DesktopNote
                         break;
                     case nameof(AutoDock):
                     case nameof(DoubleClickEdit):
+                    case nameof(ExcelRateEnabled):
+                    case nameof(FreeCanvasMode):
                         info.SetValue(this, bool.Parse(ele.Value));
                         break;
                     case nameof(DockedTo):
@@ -302,10 +380,16 @@ namespace DesktopNote
                         break;
                     case nameof(Font):
                     case nameof(FormulaVariables):
+                    case nameof(FreeCanvasData):
+                    case nameof(FreeCanvasBaseHash):
+                    case nameof(UndockShortcut):
                         info.SetValue(this, ele.Value);
                         break;
                 }
             }
+            // 旧版本没有按笔记保存 Excel 开关，沿用旧全局开关的值作为迁移默认值
+            if (!hasExcelRateEnabled)
+                ExcelRateEnabled = global::DesktopNote.Properties.Settings.Default.ExcelRateModuleEnabled;
         }
 
 

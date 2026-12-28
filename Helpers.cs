@@ -164,6 +164,7 @@ namespace DesktopNote
                 var tr = new TextRange(win.RTB_Main.Document.ContentStart, win.RTB_Main.Document.ContentEnd);
                 using (var fs = new FileStream(win.CurrentSetting.Doc_Location, FileMode.Create)) {
                     // write settings to file
+                    win.SyncFreeCanvasForSave();
                     var settingStr = win.CurrentSetting.Serialize().Trim();
                     var data = Encoding.UTF8.GetBytes(Setting.SettingBeginMark + "\r\n" + settingStr + "\r\n" + Setting.SettingEndMark + "\r\n");
                     fs.Write(data, 0, data.Length);
@@ -179,7 +180,8 @@ namespace DesktopNote
                 }
 
                 //write text content to file
-                File.WriteAllText(win.CurrentSetting.Bak_Location, tr.Text);
+                string backupText = win.GetFreeCanvasBackupText();
+                File.WriteAllText(win.CurrentSetting.Bak_Location, backupText ?? tr.Text);
                 statusText = (string)App.Res["status_saved"];
 
                 //save app settings

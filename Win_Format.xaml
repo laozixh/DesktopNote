@@ -53,6 +53,8 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <ContentControl Grid.Column="0" Grid.Row="0" Grid.ColumnSpan="6">
@@ -76,13 +78,13 @@
         <Button Grid.Column="1" Grid.Row="1" Command="Redo" ToolTip="{StaticResource tooltip_redo}">
             <Image Stretch="None" Source="Resources/Redo.ico"/>
         </Button>
-        <Button Grid.Column="2" Grid.Row="1" Command="Copy" ToolTip="{StaticResource tooltip_copy}">
+        <Button Grid.Column="2" Grid.Row="1" Click="CopyButton_Click" ToolTip="{StaticResource tooltip_copy}">
             <Image Stretch="None" Source="Resources/Copy.ico"/>
         </Button>
-        <Button Grid.Column="3" Grid.Row="1" Command="Cut" ToolTip="{StaticResource tooltip_cut}">
+        <Button Grid.Column="3" Grid.Row="1" Click="CutButton_Click" ToolTip="{StaticResource tooltip_cut}">
             <Image Stretch="None" Source="Resources/Cut.ico"/>
         </Button>
-        <Button Grid.Column="4" Grid.Row="1" Command="Paste" ToolTip="{StaticResource tooltip_paste}">
+        <Button Grid.Column="4" Grid.Row="1" Click="PasteButton_Click" ToolTip="{StaticResource tooltip_paste}">
             <Image Stretch="None" Source="Resources/Paste.ico"/>
         </Button>
         <Button Grid.Column="5" Grid.Row="1" ToolTip="{StaticResource tooltip_paste_text}" Click="PasteAsText">
@@ -175,5 +177,14 @@
                   Content="{StaticResource label_excel_rate_module}" Click="ExcelRateModule_Click"
                   ToolTip="{StaticResource tooltip_excel_rate_module}" HorizontalAlignment="Left" VerticalAlignment="Center"
                   Margin="2,3,0,0"/>
+        <CheckBox x:Name="CB_FreeCanvasMode" Grid.Column="0" Grid.Row="12" Grid.ColumnSpan="7"
+                  Content="{StaticResource label_free_canvas_mode}" Click="FreeCanvasMode_Click"
+                  ToolTip="{StaticResource tooltip_free_canvas_mode}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  Margin="2,3,0,0"/>
+        <StackPanel Grid.Column="0" Grid.Row="13" Grid.ColumnSpan="7" Orientation="Horizontal" Margin="2,4,0,0">
+            <TextBlock Text="{StaticResource label_undock_shortcut}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <ComboBox x:Name="CB_UndockShortcut" Width="110" Height="22" VerticalContentAlignment="Center"
+                      SelectionChanged="UndockShortcut_SelectionChanged"/>
+        </StackPanel>
     </Grid>
 </l:RoundedWindow>
