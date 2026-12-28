@@ -284,7 +284,7 @@ namespace DesktopNote
 #endif
             if (CurrentSetting.AutoDock &&
                 LastDockedTo != DockStatus.None &&
-                !RTB_Main.IsKeyboardFocusWithin && !Win_Main.IsMouseOver && !Win_Main.IsStylusOver &&
+                !RTB_Main.IsKeyboardFocusWithin && !IsAnyFreeCanvasEditorFocused() && !Win_Main.IsMouseOver && !Win_Main.IsStylusOver &&
                 !IsResizing &&
                 (App.FormatWindow == null || !App.FormatWindow.MainWin.Equals(this) || App.FormatWindow.Opacity == 0) &&
                 (App.SearchWindow == null || !App.SearchWindow.MainWin.Equals(this) || App.SearchWindow.Opacity == 0) &&

@@ -39,6 +39,22 @@ namespace DesktopNote
             if (App.FormatWindow.Opacity == 1) App.FormatWindow.LoadValues();
         }
 
+        private void Win_Main_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton == MouseButton.Left && App.FormatWindow != null && App.FormatWindow.Opacity == 1)
+                App.FormatWindow.FadeOut();
+        }
+
+        internal bool IsAnyFreeCanvasEditorFocused()
+        {
+            FreeCanvasController controller = GetFreeCanvasController();
+            if (controller == null || !controller.ModeActive) return false;
+            foreach (RichTextBox editor in controller.GetEditors()) {
+                if (editor.IsKeyboardFocusWithin) return true;
+            }
+            return false;
+        }
+
         internal bool IsFreeCanvasModeActive()
         {
             FreeCanvasController controller = GetFreeCanvasController();
@@ -48,7 +64,10 @@ namespace DesktopNote
         internal RichTextBox GetFreeCanvasTargetEditor()
         {
             FreeCanvasController controller = GetFreeCanvasController();
-            return controller != null && controller.ModeActive ? controller.ActiveEditor : null;
+            if (controller == null || !controller.ModeActive) return null;
+            if (controller.ActiveEditor != null) return controller.ActiveEditor;
+            List<RichTextBox> editors = controller.GetEditors();
+            return editors.Count > 0 ? editors[editors.Count - 1] : null;
         }
 
         internal List<RichTextBox> GetFreeCanvasEditors()

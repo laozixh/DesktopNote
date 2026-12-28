@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Linq;
 using System.Xml.Linq;
@@ -283,6 +284,61 @@ namespace DesktopNote
             RTB_Main.CaretPosition.InsertTextInRun(txt);
             var newpos = RTB_Main.CaretPosition.GetPositionAtOffset(txt.Length);
             if (newpos != null) RTB_Main.CaretPosition = newpos;
+        }
+
+        private RichTextBox GetClipboardTarget()
+        {
+            if (IsFreeCanvasActive) return MainWin != null ? MainWin.GetFreeCanvasTargetEditor() : null;
+            return RTB_Main;
+        }
+
+        private void CopyButton_Click(object sender, RoutedEventArgs e)
+        {
+            RichTextBox target = GetClipboardTarget();
+            if (target == null) return;
+            if (IsFreeCanvasActive) {
+                if (target.Selection.IsEmpty) return;
+                string text;
+                try { text = FormulaCodec.StripAllHidden(target.Selection.Text); }
+                catch { text = target.Selection.Text; }
+                try { Clipboard.SetDataObject(text, true); }
+                catch { try { Clipboard.SetText(text); } catch { } }
+                return;
+            }
+            ApplicationCommands.Copy.Execute(null, target);
+        }
+
+        private void CutButton_Click(object sender, RoutedEventArgs e)
+        {
+            RichTextBox target = GetClipboardTarget();
+            if (target == null) return;
+            if (IsFreeCanvasActive) {
+                if (target.Selection.IsEmpty) return;
+                string text;
+                try { text = FormulaCodec.StripAllHidden(target.Selection.Text); }
+                catch { text = target.Selection.Text; }
+                try { Clipboard.SetDataObject(text, true); }
+                catch { try { Clipboard.SetText(text); } catch { } }
+                target.Selection.Text = "";
+                return;
+            }
+            ApplicationCommands.Cut.Execute(null, target);
+        }
+
+        private void PasteButton_Click(object sender, RoutedEventArgs e)
+        {
+            RichTextBox target = GetClipboardTarget();
+            if (target == null) return;
+            if (IsFreeCanvasActive) {
+                if (!Clipboard.ContainsText()) return;
+                string text = FormulaCodec.StripAllHidden(Clipboard.GetText());
+                target.Selection.Text = text;
+                TextPointer end = target.Selection.End;
+                target.Selection.Select(end, end);
+                target.Focus();
+                return;
+            }
+            ApplicationCommands.Paste.Execute(null, target);
         }
 
         internal void Find(object sender, RoutedEventArgs e)

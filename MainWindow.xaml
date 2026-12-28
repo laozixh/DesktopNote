@@ -5,6 +5,7 @@
         xmlns:local="clr-namespace:DesktopNote"
         Title="Desktop Note" Height="350" Width="300" ShowInTaskbar="False" AllowsTransparency="True" WindowStyle="None" Background="{x:Null}"
         ResizeMode="CanResizeWithGrip" UseLayoutRounding="True" AllowDrop="True" PreviewDragOver="RTB_Main_PreviewDrag"
+        PreviewMouseDown="Win_Main_PreviewMouseDown"
         MouseEnter="Win_Main_MouseEnter" Loaded="Win_Main_Loaded">
     <!--<Window.CacheMode>
         <BitmapCache/>
@@ -75,7 +76,7 @@
                 </List>
             </FlowDocument>
         </RichTextBox>
-            <Canvas x:Name="FreeCanvas" Grid.Row="0" Margin="10" Background="Transparent" Visibility="Collapsed" ClipToBounds="False" PreviewMouseRightButtonDown="FreeCanvas_PreviewMouseRightButtonDown"/>
+            <Canvas x:Name="FreeCanvas" Grid.Row="0" Margin="20" Background="Transparent" Visibility="Collapsed" ClipToBounds="False" PreviewMouseRightButtonDown="FreeCanvas_PreviewMouseRightButtonDown"/>
         <TextBlock x:Name="TB_Status" Grid.Row="0" Text="{StaticResource status_saved}" Margin="18" VerticalAlignment="Bottom" HorizontalAlignment="Right" Opacity="0.5" FontStyle="Italic" FontSize="10" Visibility="Hidden"/>
         <Border x:Name="Pnl_Formula" Grid.Row="1" Visibility="Collapsed" Margin="20,0,20,12" Padding="6,4" CornerRadius="6"
                 BorderBrush="#FFB8B08A" BorderThickness="1" Background="{Binding Fill, ElementName=Rec_BG}">

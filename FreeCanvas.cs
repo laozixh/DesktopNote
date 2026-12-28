@@ -282,7 +282,6 @@ namespace DesktopNote
             Root.MouseEnter += delegate { UpdateChrome(); };
             Root.MouseLeave += delegate { UpdateChrome(); };
             Root.PreviewMouseRightButtonDown += delegate(object s, MouseButtonEventArgs e) {
-                if (IsDescendantOrSelf(Editor, e.OriginalSource) || IsDescendantOrSelf(titleEditor, e.OriginalSource)) return; // 文本区/标题编辑框使用自己的右键菜单
                 ActivateItem();
                 e.Handled = true;
                 if (openFormatWindow != null) openFormatWindow();
@@ -953,16 +952,7 @@ namespace DesktopNote
             if (e.ChangedButton != MouseButton.Left) return;
             if (!ReferenceEquals(e.OriginalSource, canvas)) return;
             RemoveEmptyItems();
-            ownerWindow = Window.GetWindow(canvas);
-            canvasPressPoint = e.GetPosition(canvas);
-            canvasPressed = true;
-            canvasDragging = false;
-            if (ownerWindow != null) {
-                canvasDragStartScreen = ScreenToDip(ownerWindow, e.GetPosition(ownerWindow));
-                canvasWindowStartLeft = ownerWindow.Left;
-                canvasWindowStartTop = ownerWindow.Top;
-            }
-            canvas.CaptureMouse();
+            CreateNewBoxAt(e.GetPosition(canvas), true);
             e.Handled = true;
         }
 
