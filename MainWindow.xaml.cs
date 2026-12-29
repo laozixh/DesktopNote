@@ -352,6 +352,58 @@ namespace DesktopNote
         }
         #endregion
 
+        #region Global outside-click dock hook
+        private const int WH_MOUSE_LL = 14;
+        private const int WM_LBUTTONDOWN = 0x0201;
+        private const int WM_RBUTTONDOWN = 0x0204;
+        private const int WM_MBUTTONDOWN = 0x0207;
+        private const int WM_XBUTTONDOWN = 0x020B;
+        private static IntPtr dockMouseHook = IntPtr.Zero;
+        private static WinAPI.LowLevelMouseProc dockMouseHookProc;
+
+        internal static void InstallOutsideClickDockHook()
+        {
+            if (dockMouseHook != IntPtr.Zero) return;
+            dockMouseHookProc = OutsideClickDockCallback;
+            dockMouseHook = WinAPI.SetWindowsHookExMouse(WH_MOUSE_LL, dockMouseHookProc, WinAPI.GetModuleHandle(null), 0);
+        }
+
+        internal static void UninstallOutsideClickDockHook()
+        {
+            if (dockMouseHook != IntPtr.Zero) {
+                WinAPI.UnhookWindowsHookEx(dockMouseHook);
+                dockMouseHook = IntPtr.Zero;
+            }
+            dockMouseHookProc = null;
+        }
+
+        private static bool IsDockMouseDown(IntPtr wParam)
+        {
+            int msg = wParam.ToInt32();
+            return msg == WM_LBUTTONDOWN || msg == WM_RBUTTONDOWN || msg == WM_MBUTTONDOWN || msg == WM_XBUTTONDOWN;
+        }
+
+        private static IntPtr OutsideClickDockCallback(int nCode, IntPtr wParam, IntPtr lParam)
+        {
+            if (nCode >= 0 && IsDockMouseDown(wParam) && AnyExpandedDockedNote()) {
+                try {
+                    // 点击落在其他进程的窗口（桌面、其他程序、任务栏等）时，按 ESC 的判定逻辑收起展开的停靠便签；
+                    // 落在本进程窗口（便签自身、格式栏、搜索框、菜单等）时不处理。
+                    WinAPI.MSLLHOOKSTRUCT info = (WinAPI.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(WinAPI.MSLLHOOKSTRUCT));
+                    IntPtr hwnd = WinAPI.WindowFromPoint(info.pt);
+                    uint pid = 0;
+                    if (hwnd != IntPtr.Zero) WinAPI.GetWindowThreadProcessId(hwnd, out pid);
+                    if (hwnd == IntPtr.Zero || pid != (uint)Process.GetCurrentProcess().Id) {
+                        Application app = Application.Current;
+                        if (app != null) app.Dispatcher.BeginInvoke(new Action(DockAllExpandedNotes));
+                    }
+                }
+                catch { }
+            }
+            return WinAPI.CallNextHookEx(dockMouseHook, nCode, wParam, lParam);
+        }
+        #endregion
+
         #region Undock shortcut
         private const int UndockHotkeyId = 0x4E55;
         private bool undockHotkeyRegistered;
