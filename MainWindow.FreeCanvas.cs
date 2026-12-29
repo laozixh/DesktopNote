@@ -149,7 +149,7 @@ namespace DesktopNote
                 CurrentSetting.FreeCanvasBaseHash = ComputeFreeCanvasBaseHash();
                 CurrentSetting.FreeCanvasMode = false;
                 RTB_Main.Focus();
-                if (FormulaManager.Recalculate(this)) SaveCountDown = SaveCountDownValue;
+                FormulaManager.Recalculate(this);
                 TriggerAutoSave();
                 if (App.FormatWindow != null) App.FormatWindow.UpdateTargets(this);
                 UpdateSearchHighlights(false);

@@ -17,6 +17,14 @@ namespace DesktopNote
     {
         private readonly RichTextBox rtb;
         private bool invalidatePending;
+        private bool eventsHooked;
+        private TextChangedEventHandler textChangedHandler;
+        private SizeChangedEventHandler sizeChangedHandler;
+        private ScrollChangedEventHandler scrollChangedHandler;
+        private EventHandler fontSizeChangedHandler;
+        private EventHandler fontFamilyChangedHandler;
+        private DependencyPropertyDescriptor fontSizeDescriptor;
+        private DependencyPropertyDescriptor fontFamilyDescriptor;
 
         private EmojiAdorner(RichTextBox rtb) : base(rtb)
         {
@@ -66,14 +74,56 @@ namespace DesktopNote
 
         private void HookEvents()
         {
-            rtb.TextChanged += delegate { RequestInvalidate(); };
-            rtb.SizeChanged += delegate { RequestInvalidate(); };
-            rtb.AddHandler(ScrollViewer.ScrollChangedEvent,
-                new ScrollChangedEventHandler(delegate { RequestInvalidate(); }));
-            DependencyPropertyDescriptor.FromProperty(Control.FontSizeProperty, typeof(RichTextBox))
-                .AddValueChanged(rtb, delegate { RequestInvalidate(); });
-            DependencyPropertyDescriptor.FromProperty(Control.FontFamilyProperty, typeof(RichTextBox))
-                .AddValueChanged(rtb, delegate { RequestInvalidate(); });
+            if (eventsHooked) return;
+            eventsHooked = true;
+            textChangedHandler = delegate { RequestInvalidate(); };
+            sizeChangedHandler = delegate { RequestInvalidate(); };
+            scrollChangedHandler = delegate { RequestInvalidate(); };
+            rtb.TextChanged += textChangedHandler;
+            rtb.SizeChanged += sizeChangedHandler;
+            rtb.AddHandler(ScrollViewer.ScrollChangedEvent, scrollChangedHandler);
+            fontSizeDescriptor = DependencyPropertyDescriptor.FromProperty(Control.FontSizeProperty, typeof(RichTextBox));
+            fontFamilyDescriptor = DependencyPropertyDescriptor.FromProperty(Control.FontFamilyProperty, typeof(RichTextBox));
+            fontSizeChangedHandler = delegate { RequestInvalidate(); };
+            fontFamilyChangedHandler = delegate { RequestInvalidate(); };
+            if (fontSizeDescriptor != null) fontSizeDescriptor.AddValueChanged(rtb, fontSizeChangedHandler);
+            if (fontFamilyDescriptor != null) fontFamilyDescriptor.AddValueChanged(rtb, fontFamilyChangedHandler);
+            rtb.Unloaded += RichTextBox_Unloaded;
+        }
+
+        private void UnhookEvents()
+        {
+            if (!eventsHooked) return;
+            eventsHooked = false;
+            rtb.Unloaded -= RichTextBox_Unloaded;
+            if (textChangedHandler != null) rtb.TextChanged -= textChangedHandler;
+            if (sizeChangedHandler != null) rtb.SizeChanged -= sizeChangedHandler;
+            if (scrollChangedHandler != null) rtb.RemoveHandler(ScrollViewer.ScrollChangedEvent, scrollChangedHandler);
+            if (fontSizeDescriptor != null && fontSizeChangedHandler != null)
+                fontSizeDescriptor.RemoveValueChanged(rtb, fontSizeChangedHandler);
+            if (fontFamilyDescriptor != null && fontFamilyChangedHandler != null)
+                fontFamilyDescriptor.RemoveValueChanged(rtb, fontFamilyChangedHandler);
+            textChangedHandler = null;
+            sizeChangedHandler = null;
+            scrollChangedHandler = null;
+            fontSizeChangedHandler = null;
+            fontFamilyChangedHandler = null;
+            fontSizeDescriptor = null;
+            fontFamilyDescriptor = null;
+        }
+
+        private void RichTextBox_Unloaded(object sender, RoutedEventArgs e)
+        {
+            UnhookEvents();
+            rtb.Loaded -= RichTextBox_Reloaded;
+            rtb.Loaded += RichTextBox_Reloaded;
+        }
+
+        private void RichTextBox_Reloaded(object sender, RoutedEventArgs e)
+        {
+            rtb.Loaded -= RichTextBox_Reloaded;
+            HookEvents();
+            RequestInvalidate();
         }
 
         private void RequestInvalidate()

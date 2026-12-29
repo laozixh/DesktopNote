@@ -118,5 +118,47 @@ namespace DesktopNote
         [DllImport("user32.dll")]
         public static extern IntPtr WindowFromPoint(POINT point);
         #endregion
+
+        #region ForceForeground
+        [DllImport("user32.dll")]
+        public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr SetFocus(IntPtr hWnd);
+
+        [DllImport("kernel32.dll")]
+        public static extern uint GetCurrentThreadId();
+
+        /// <summary>
+        /// 让指定窗口成为前台窗口并把系统键盘焦点交给它。
+        /// 鼠标悬停这类非点击操作触发的展开中，直接调用 Window.Activate() 会被 Windows 的前台锁拦下
+        /// （本进程不在前台，也没有收到允许切换前台的那次输入），
+        /// 因此先临时附加到当前前台窗口的输入线程，再设置前台窗口。
+        /// </summary>
+        public static bool ForceForeground(Window win)
+        {
+            var hWnd = new WindowInteropHelper(win).Handle;
+            if (hWnd == IntPtr.Zero) return false;
+
+            var fgHwnd = GetForegroundWindow();
+            if (fgHwnd == hWnd) return true;
+
+            uint fgPid;
+            uint fgThread = fgHwnd == IntPtr.Zero ? 0 : GetWindowThreadProcessId(fgHwnd, out fgPid);
+            uint curThread = GetCurrentThreadId();
+            bool attached = fgThread != 0 && fgThread != curThread && AttachThreadInput(curThread, fgThread, true);
+            try {
+                bool ok = SetForegroundWindow(hWnd);
+                if (ok) SetFocus(hWnd);
+                return ok;
+            }
+            finally {
+                if (attached) AttachThreadInput(curThread, fgThread, false);
+            }
+        }
+        #endregion
     }
 }

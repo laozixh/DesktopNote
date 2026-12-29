@@ -30,6 +30,8 @@ namespace DesktopNote
             new Dictionary<string, EmojiBitmap>();
         private static readonly Dictionary<int, bool> colorGlyphCache =
             new Dictionary<int, bool>();
+        private const int MaxImageCacheEntries = 512;
+        private const int MaxColorGlyphCacheEntries = 8192;
         private static readonly int[][] EmptyLayers = new int[0][];
 
         private static void EnsureLoaded()
@@ -142,6 +144,7 @@ namespace DesktopNote
             if (colorGlyphCache.TryGetValue(codepoint, out cached)) return cached;
             ushort gid;
             bool result = TryGetGlyph(codepoint, out gid) && GetLayers(gid).Length > 0;
+            if (colorGlyphCache.Count >= MaxColorGlyphCacheEntries) colorGlyphCache.Clear();
             colorGlyphCache[codepoint] = result;
             return result;
         }
@@ -204,6 +207,7 @@ namespace DesktopNote
                 // bounds in DIPs relative to the character origin at the original font size
                 result.Bounds = new Rect(bounds.Left / scale, bounds.Top / scale,
                     bounds.Width / scale, bounds.Height / scale);
+                if (cache.Count >= MaxImageCacheEntries) cache.Clear();
                 cache[key] = result;
                 return result;
             }

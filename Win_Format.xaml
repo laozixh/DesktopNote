@@ -55,6 +55,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <ContentControl Grid.Column="0" Grid.Row="0" Grid.ColumnSpan="6">
@@ -186,5 +187,9 @@
             <ComboBox x:Name="CB_UndockShortcut" Width="110" Height="22" VerticalContentAlignment="Center"
                       SelectionChanged="UndockShortcut_SelectionChanged"/>
         </StackPanel>
+        <CheckBox x:Name="CB_UndockShortcutOnly" Grid.Column="0" Grid.Row="14" Grid.ColumnSpan="7"
+                  Content="{StaticResource label_undock_shortcut_only}" Click="UndockShortcutOnly_Click"
+                  ToolTip="{StaticResource tooltip_undock_shortcut_only}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  Margin="2,3,0,0"/>
     </Grid>
 </l:RoundedWindow>

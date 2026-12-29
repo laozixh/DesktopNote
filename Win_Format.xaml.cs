@@ -145,6 +145,7 @@ namespace DesktopNote
             if (CB_DoubleClickEdit != null) CB_DoubleClickEdit.IsChecked = MainWin.CurrentSetting.DoubleClickEdit;
             if (CB_FreeCanvasMode != null) CB_FreeCanvasMode.IsChecked = MainWin.CurrentSetting.FreeCanvasMode;
             SyncUndockShortcut();
+            if (CB_UndockShortcutOnly != null) CB_UndockShortcutOnly.IsChecked = MainWin.CurrentSetting.UndockShortcutOnly;
             SyncModuleControls();
             //load filename
             WTB_FileName.Text = MainWin.CurrentSetting.Doc_FileName;
@@ -235,6 +236,16 @@ namespace DesktopNote
                 Helpers.MsgBox("msgbox_hotkey_unavailable");
                 SyncUndockShortcut();
             }
+            else if (CB_UndockShortcutOnly != null) {
+                // 以当前设置为准同步勾选状态
+                CB_UndockShortcutOnly.IsChecked = MainWin.CurrentSetting.UndockShortcutOnly;
+            }
+        }
+
+        private void UndockShortcutOnly_Click(object sender, RoutedEventArgs e)
+        {
+            if (MainWin == null) return;
+            MainWin.SetUndockShortcutOnly(CB_UndockShortcutOnly.IsChecked == true);
         }
 
         private void ExcelRateModule_Click(object sender, RoutedEventArgs e)

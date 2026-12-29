@@ -44,6 +44,8 @@
     <sys:String x:Key="tooltip_excel_rate_module">总开关：关闭后公式、函数、单元格引用与全球汇率换算/自动更新全部停用（原有公式和汇率缓存保留）</sys:String>
     <sys:String x:Key="label_free_canvas_mode">自由排版模式（文本容器）</sys:String>
     <sys:String x:Key="label_undock_shortcut">停靠展开快捷键：</sys:String>
+    <sys:String x:Key="label_undock_shortcut_only">仅通过快捷键或左键点击边缘展开</sys:String>
+    <sys:String x:Key="tooltip_undock_shortcut_only">开启后，该笔记停靠在屏幕边缘时鼠标悬停不再自动展开，只能通过停靠展开快捷键（若已设置）或鼠标左键单击停靠边缘展开（每条笔记单独设置）</sys:String>
     <sys:String x:Key="shortcut_none">无</sys:String>
     <sys:String x:Key="msgbox_hotkey_unavailable">该快捷键已被其他程序占用，请换一个。</sys:String>
     <sys:String x:Key="msgbox_free_canvas_excel_conflict">自由排版模式与 Excel / 全球汇率功能不能同时开启，请先关闭另一个。</sys:String>

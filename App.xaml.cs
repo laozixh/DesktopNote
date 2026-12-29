@@ -119,13 +119,52 @@ namespace DesktopNote
             RateFeed.Initialize(Path.Combine(AppRootDir, "rates_cache.json"));
 
             //load notes
+            // 先把上一版本的设置合并过来：升级版本后首次启动时 user.config 还是全新的（NoteList 为空），
+            // 如果等到窗口 Loaded 才调用 Setting.Upgrade()，这里读到的列表就是空的，会直接新建一条空白笔记。
+            bool freshSettingsStore = Setting.UpgradeFlag;
+            Setting.Upgrade();
+
             foreach (var path in Setting.NoteList.Cast<string>().ToArray()) {
                 Helpers.OpenNote(path)?.Show();
             }
 
-            if (MainWindows.Count == 0) Helpers.NewNote();
-            DesktopNote.MainWindow.InstallEscapeHook();
-            DesktopNote.MainWindow.InstallOutsideClickDockHook();
+            if (MainWindows.Count == 0) {
+                // 设置是全新的（升级/换路径后旧设置没能合并过来）但程序目录里还留着旧笔记文件时，
+                // 恢复打开这些笔记，而不是直接打开一条新的空白笔记。
+                if (!(freshSettingsStore && TryOpenNotesInAppRoot()))
+                    Helpers.NewNote();
+            }
+            // 全局键鼠钩子改为按需安装：仅当存在已展开的停靠便签时安装，收起后卸载
+            // （见 MainWindow.RefreshExpandedDockedNoteCache）。
+        }
+
+        /// <summary>
+        /// 设置存储里没有笔记列表时（例如升级后旧设置没合并成功、整个程序文件夹被拷到别的路径），
+        /// 尝试打开程序目录下已有的笔记内容文件，返回是否打开了至少一条。
+        /// </summary>
+        private static bool TryOpenNotesInAppRoot()
+        {
+            string[] files;
+            try {
+                files = Directory.GetFiles(AppRootDir, "DesktopNoteContent_*");
+            }
+            catch {
+                return false;
+            }
+            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+            bool opened = false;
+            foreach (var file in files) {
+                if (file.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) continue;
+                try {
+                    var win = Helpers.OpenNote(file);
+                    if (win != null) {
+                        win.Show();
+                        opened = true;
+                    }
+                }
+                catch { }
+            }
+            return opened;
         }
 
         private static void OnRatesChanged()
@@ -139,11 +178,21 @@ namespace DesktopNote
             }));
         }
 
+        private static bool isQuitting;
+
         public async static void Quit()
         {
-            //update notelist
-            Setting.NoteList.Clear();
-            Setting.NoteList.AddRange(MainWindows.Select(w => w.CurrentSetting.Doc_Location).ToArray());
+            if (isQuitting) return;
+            isQuitting = true;
+
+            // 只把当前打开的笔记补进 NoteList，不再根据当前窗口清空重建：
+            // 本次启动时没加载成功的笔记仍留在列表里，下次启动还能再试一次，
+            // 不会被一次退出永久丢掉（那样下次就只打开一条新笔记了）。
+            foreach (var win in MainWindows.ToArray()) {
+                if (win == null || win.CurrentSetting == null) continue;
+                if (!Setting.NoteList.Contains(win.CurrentSetting.Doc_Location))
+                    Setting.NoteList.Add(win.CurrentSetting.Doc_Location);
+            }
             Setting.Save();
 
             foreach (var win in MainWindows.ToArray()) {

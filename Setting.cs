@@ -145,6 +145,18 @@ namespace DesktopNote
             }
         }
 
+        private bool undock_shortcut_only = false;
+        [NoteSetting]
+        internal bool UndockShortcutOnly
+        {
+            get => undock_shortcut_only;
+            set {
+                if (undock_shortcut_only == value) return;
+                undock_shortcut_only = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(UndockShortcutOnly)));
+            }
+        }
+
 
         private string font;
         [NoteSetting]
@@ -299,6 +311,7 @@ namespace DesktopNote
                 FreeCanvasData = "";
                 FreeCanvasBaseHash = "";
                 UndockShortcut = "";
+                UndockShortcutOnly = false;
             }
             else Reset();
         }
@@ -336,6 +349,7 @@ namespace DesktopNote
             FreeCanvasData = "";
             FreeCanvasBaseHash = "";
             UndockShortcut = "";
+            UndockShortcutOnly = false;
         }
 
         internal string Serialize()
@@ -367,6 +381,7 @@ namespace DesktopNote
                     case nameof(DoubleClickEdit):
                     case nameof(ExcelRateEnabled):
                     case nameof(FreeCanvasMode):
+                    case nameof(UndockShortcutOnly):
                         info.SetValue(this, bool.Parse(ele.Value));
                         break;
                     case nameof(DockedTo):

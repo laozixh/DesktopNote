@@ -47,10 +47,13 @@ namespace DesktopNote
 
         //override CurrentSetting with values loaded from note content file
         private const int SaveCountDownValue = 2000;
-        private int SaveCountDown = 0;
         private readonly CancellationTokenSource SaveCountDownCancel = new CancellationTokenSource();
+        private readonly object saveDebounceLock = new object();
+        private CancellationTokenSource saveDebounceCts;
         private Task SaveNoteTask;
         private Point MousePos;
+        // 停靠时左键单击边缘展开后，吞掉随之而来的 MouseLeftButtonUp，避免立即重新停靠
+        private bool SuppressDockOnClickRelease;
         private DispatcherTimer DockTimer;
         private DispatcherTimer UndockTimer;
         private bool IsResizing;
@@ -243,6 +246,8 @@ namespace DesktopNote
             BeginAnimation(OpacityProperty, anim_fade);
             BeginAnimation(DockedToProperty, anim_prop);
 
+            // 展开后自动聚焦便签画布，无需先点击画布即可输入或使用 Ctrl+F 等快捷键。
+            FocusNoteCanvasAfterUndock();
 
             if (!CurrentSetting.AutoDock) return;
             //create timer if not already created, to dock when conditions met
@@ -266,6 +271,39 @@ namespace DesktopNote
             };
             DockTimer.Start();
             Debug.Print("DockTimer started.");
+        }
+
+        /// <summary>
+        /// 停靠的便签展开后，激活窗口并把键盘焦点交给便签画布（自由排版模式为当前文本容器），
+        /// 这样展开后不用先点击画布，就能直接输入或按 Ctrl+F 搜索。
+        /// </summary>
+        private void FocusNoteCanvasAfterUndock()
+        {
+            if (!IsLoaded) return;
+            Activated -= Win_Main_ActivatedAfterUndock;
+            Activated += Win_Main_ActivatedAfterUndock;
+            if (!IsActive) {
+                // 悬停展开时本进程不在前台，单纯 Activate() 会被系统的前台锁拦下，先强制切到前台。
+                WinAPI.ForceForeground(this);
+                Activate();
+            }
+            if (IsActive) {
+                Activated -= Win_Main_ActivatedAfterUndock;
+                FocusNoteCanvas();
+            }
+        }
+
+        private void Win_Main_ActivatedAfterUndock(object sender, EventArgs e)
+        {
+            Activated -= Win_Main_ActivatedAfterUndock;
+            FocusNoteCanvas();
+        }
+
+        private void FocusNoteCanvas()
+        {
+            RichTextBox target = GetFreeCanvasTargetEditor();
+            if (target == null) target = RTB_Main;
+            if (target != null) target.Focus();
         }
 
         /// <summary>
@@ -325,6 +363,16 @@ namespace DesktopNote
         private static void RefreshExpandedDockedNoteCache()
         {
             anyExpandedDockedNote = ComputeAnyExpandedDockedNote();
+            // 全局键鼠钩子只在确实有「已展开的停靠便签」时才安装，全部收起后立即卸载，
+            // 避免程序闲置时仍参与全系统每一次鼠标/键盘输入的钩子回调。
+            if (anyExpandedDockedNote) {
+                InstallEscapeHook();
+                InstallOutsideClickDockHook();
+            }
+            else {
+                UninstallEscapeHook();
+                UninstallOutsideClickDockHook();
+            }
         }
 
         private static bool AnyExpandedDockedNote()
@@ -338,7 +386,6 @@ namespace DesktopNote
         internal static void InstallEscapeHook()
         {
             if (escapeHook != IntPtr.Zero) return;
-            RefreshExpandedDockedNoteCache();
             escapeHookProc = EscapeHookCallback;
             escapeHook = WinAPI.SetWindowsHookEx(WH_KEYBOARD_LL, escapeHookProc, WinAPI.GetModuleHandle(null), 0);
         }
@@ -382,7 +429,6 @@ namespace DesktopNote
         internal static void InstallOutsideClickDockHook()
         {
             if (dockMouseHook != IntPtr.Zero) return;
-            RefreshExpandedDockedNoteCache();
             dockMouseHookProc = OutsideClickDockCallback;
             dockMouseHook = WinAPI.SetWindowsHookExMouse(WH_MOUSE_LL, dockMouseHookProc, WinAPI.GetModuleHandle(null), 0);
         }
@@ -509,6 +555,17 @@ namespace DesktopNote
             RegisterUndockShortcut(old);
             return false;
         }
+
+        /// <summary>
+        /// 右键格式窗口内按笔记设置“停靠时仅允许快捷键或左键点击边缘展开”。
+        /// </summary>
+        internal void SetUndockShortcutOnly(bool enabled)
+        {
+            if (CurrentSetting == null) return;
+            if (CurrentSetting.UndockShortcutOnly == enabled) return;
+            CurrentSetting.UndockShortcutOnly = enabled;
+            TriggerAutoSave();
+        }
         #endregion
 
         /// <summary>
@@ -523,9 +580,9 @@ namespace DesktopNote
                 $@"NoInteraction: {!RTB_Main.IsKeyboardFocusWithin && !Win_Main.IsMouseOver && !Win_Main.IsStylusOver}; " +
                 $@"NotResizing: {!IsResizing}; " +
                 $@"NoChildWin: {
-                    (App.FormatWindow == null || !App.FormatWindow.MainWin.Equals(this) || App.FormatWindow.Opacity == 0) &&
-                    (App.SearchWindow == null || !App.SearchWindow.MainWin.Equals(this) || App.SearchWindow.Opacity == 0) &&
-                    (App.OptionsWindow == null || !App.OptionsWindow.MainWin.Equals(this) || App.OptionsWindow.Opacity == 0)
+                    (App.FormatWindow == null || App.FormatWindow.MainWin != this || App.FormatWindow.Opacity == 0) &&
+                    (App.SearchWindow == null || App.SearchWindow.MainWin != this || App.SearchWindow.Opacity == 0) &&
+                    (App.OptionsWindow == null || App.OptionsWindow.MainWin != this || App.OptionsWindow.Opacity == 0)
                 }"
             );
 #endif
@@ -533,9 +590,9 @@ namespace DesktopNote
                 LastDockedTo != DockStatus.None &&
                 !RTB_Main.IsKeyboardFocusWithin && !IsAnyFreeCanvasEditorFocused() && !Win_Main.IsMouseOver && !Win_Main.IsStylusOver &&
                 !IsResizing &&
-                (App.FormatWindow == null || !App.FormatWindow.MainWin.Equals(this) || App.FormatWindow.Opacity == 0) &&
-                (App.SearchWindow == null || !App.SearchWindow.MainWin.Equals(this) || App.SearchWindow.Opacity == 0) &&
-                (App.OptionsWindow == null || !App.OptionsWindow.MainWin.Equals(this) || App.OptionsWindow.Opacity == 0))
+                (App.FormatWindow == null || App.FormatWindow.MainWin != this || App.FormatWindow.Opacity == 0) &&
+                (App.SearchWindow == null || App.SearchWindow.MainWin != this || App.SearchWindow.Opacity == 0) &&
+                (App.OptionsWindow == null || App.OptionsWindow.MainWin != this || App.OptionsWindow.Opacity == 0))
                 return true;
             return false;
         }
@@ -543,6 +600,8 @@ namespace DesktopNote
         private void Win_Main_MouseEnter(object sender, MouseEventArgs e)
         {
             if (!CurrentSetting.AutoDock || !DockedTo.Docked()) return;
+            // 开启后，停靠状态不再响应鼠标悬停，只能通过停靠展开快捷键或左键单击停靠边缘展开
+            if (CurrentSetting.UndockShortcutOnly) return;
 
             if (CurrentSetting.UndockDelay > 0) {
                 if (UndockTimer != null && UndockTimer.IsEnabled) return;
@@ -563,6 +622,10 @@ namespace DesktopNote
         private void Rec_BG_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
             Rec_BG.ReleaseMouseCapture();
+            if (SuppressDockOnClickRelease) {
+                SuppressDockOnClickRelease = false;
+                return;
+            }
             if (CurrentSetting.AutoDock) DockToSide(true);
         }
 
@@ -600,7 +663,7 @@ namespace DesktopNote
         private void RTB_Main_TextChanged(object sender, TextChangedEventArgs e)
         {
             if (RTB_Main.IsFocused) {
-                SaveCountDown = SaveCountDownValue;
+                ScheduleSave();
                 TB_Status.Visibility = Visibility.Hidden;
                 //rate lines typed in the note text recalculate every formula below automatically
                 FormulaManager.Recalculate(this);
@@ -1033,7 +1096,36 @@ namespace DesktopNote
 
         internal void TriggerAutoSave()
         {
-            SaveCountDown = SaveCountDownValue;
+            ScheduleSave();
+        }
+
+        private void ScheduleSave()
+        {
+            CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(SaveCountDownCancel.Token);
+            lock (saveDebounceLock) {
+                if (SaveCountDownCancel.IsCancellationRequested) {
+                    cts.Dispose();
+                    return;
+                }
+                if (saveDebounceCts != null) {
+                    saveDebounceCts.Cancel();
+                    saveDebounceCts.Dispose();
+                }
+                saveDebounceCts = cts;
+                SaveNoteTask = DebouncedSaveAsync(cts.Token);
+            }
+        }
+
+        private async Task DebouncedSaveAsync(CancellationToken token)
+        {
+            try {
+                await Task.Delay(SaveCountDownValue, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) {
+                return;
+            }
+            if (token.IsCancellationRequested) return;
+            await Dispatcher.InvokeAsync(() => SaveNote(this));
         }
 
         /// <summary>Drop any in-progress formula edits (used when the Excel/rate module is switched off).</summary>
@@ -1450,6 +1542,15 @@ namespace DesktopNote
         #region Rect Events
         private void Rec_BG_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            // 开启“仅快捷键或左键点击边缘展开”时，停靠状态下鼠标左键单击停靠边缘展开（不进入拖动）
+            if (e.ChangedButton == MouseButton.Left && DockedTo.Docked() &&
+                CurrentSetting != null && CurrentSetting.UndockShortcutOnly) {
+                e.Handled = true;
+                SuppressDockOnClickRelease = true;
+                UnDock();
+                return;
+            }
+            SuppressDockOnClickRelease = false;
             Rec_BG.CaptureMouse();
             if (e.ClickCount == 2) {
                 if (WindowState == WindowState.Normal)
@@ -1470,28 +1571,6 @@ namespace DesktopNote
             }
         }
         #endregion
-
-        /// <summary>
-        /// Calls SaveNote on the UI thread after CoundDown.
-        /// </summary>
-        private void SaveNoteThread()
-        {
-            while (true) {
-                while (SaveCountDown <= 0) {
-                    if (SaveCountDownCancel.IsCancellationRequested) return;
-                    Thread.Sleep(1000);
-                }
-                while (SaveCountDown > 0) {
-                    if (SaveCountDownCancel.IsCancellationRequested) return;
-                    Thread.Sleep(500);
-                    SaveCountDown -= 500;
-                }
-
-                bool isUIthread = Dispatcher.CheckAccess();
-                if (isUIthread) SaveNote(this);
-                else Dispatcher.Invoke(() => SaveNote(this));
-            }
-        }
 
         public async Task Close(bool dontSave = false)
         {
@@ -1522,15 +1601,15 @@ namespace DesktopNote
             SaveCountDownCancel.Cancel();
             CurrentSetting.PropertyChanged -= CurrentSetting_PropertyChanged;
             App.MainWindows.Remove(this);
+            if (App.FormatWindow != null && App.FormatWindow.MainWin == this) App.FormatWindow.UpdateTargets(null);
             RefreshExpandedDockedNoteCache();
-            await SaveNoteTask;
+            if (SaveNoteTask != null) await SaveNoteTask;
             base.Close();
         }
 
         private void Win_Main_Loaded(object sender, RoutedEventArgs e)
         {
-            //check and merge previous settings
-            Setting.Upgrade();
+            // Setting.Upgrade() 已移到 App.RunCheck 中、读取 Setting.NoteList 之前调用
             UpdateTrayRateNoticeMenu();
 
             //create tray icon so you can still use the app when notes fail to load
@@ -1622,11 +1701,8 @@ namespace DesktopNote
             if (CurrentSetting.AutoDock)
                 Task.Run(() => { Thread.Sleep(2000); Dispatcher.Invoke(() => DockToSide(true)); });
 
-            //start save note thread
-            SaveNoteTask = Task.Run(SaveNoteThread, SaveCountDownCancel.Token);
-
             //recalculate formulas using this note's own rate variables
-            if (FormulaManager.Recalculate(this)) SaveCountDown = SaveCountDownValue;
+            if (FormulaManager.Recalculate(this)) ScheduleSave();
 
             //add hook
             var source = PresentationSource.FromVisual(this) as System.Windows.Interop.HwndSource;
@@ -1647,7 +1723,7 @@ namespace DesktopNote
 
         private void CurrentSetting_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            SaveCountDown = SaveCountDownValue;
+            ScheduleSave();
             if (e.PropertyName == nameof(Setting.AutoDock)) {
                 DockTimer?.Stop(); DockTimer = null;
                 UndockTimer?.Stop(); UndockTimer = null;

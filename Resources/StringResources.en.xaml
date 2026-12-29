@@ -44,6 +44,8 @@
     <sys:String x:Key="tooltip_excel_rate_module">Master switch: when off, formulas, functions, cell references and global rate conversion/updates are disabled (existing formula cells and cached rates are kept)</sys:String>
     <sys:String x:Key="label_free_canvas_mode">Free layout mode (text containers)</sys:String>
     <sys:String x:Key="label_undock_shortcut">Undock shortcut:</sys:String>
+    <sys:String x:Key="label_undock_shortcut_only">Expand only by shortcut or edge click</sys:String>
+    <sys:String x:Key="tooltip_undock_shortcut_only">When on, hovering no longer expands this note while docked at a screen edge; expand it with the undock shortcut above (if set) or by left-clicking the docked edge (per note)</sys:String>
     <sys:String x:Key="shortcut_none">None</sys:String>
     <sys:String x:Key="msgbox_hotkey_unavailable">This shortcut is already in use by another program. Please choose another.</sys:String>
     <sys:String x:Key="msgbox_free_canvas_excel_conflict">Free layout mode and Excel / global rate features cannot be enabled at the same time. Please turn off the other one first.</sys:String>
