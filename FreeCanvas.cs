@@ -1015,6 +1015,7 @@ namespace DesktopNote
         private void OnItemDeleted(FreeCanvasItem item)
         {
             if (!modeActive || item == null) return;
+            NoteSearch.Unregister(item.Editor);
             canvas.Children.Remove(item.Root);
             items.Remove(item);
             if (activeItem == item) activeItem = null;
@@ -1029,6 +1030,7 @@ namespace DesktopNote
                 if (item.IsEffectivelyEmpty() && string.IsNullOrEmpty(item.Model.Title)) empty.Add(item);
             }
             foreach (FreeCanvasItem item in empty) {
+                NoteSearch.Unregister(item.Editor);
                 canvas.Children.Remove(item.Root);
                 items.Remove(item);
                 if (activeItem == item) activeItem = null;
@@ -1172,6 +1174,7 @@ namespace DesktopNote
 
         private void ClearItems()
         {
+            foreach (FreeCanvasItem item in items) NoteSearch.Unregister(item.Editor);
             if (canvas != null) canvas.Children.Clear();
             items.Clear();
             activeItem = null;

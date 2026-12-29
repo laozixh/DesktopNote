@@ -104,6 +104,7 @@ namespace DesktopNote
             else {
                 win.ResizeMode = ResizeMode.NoResize;
             }
+            RefreshExpandedDockedNoteCache();
         }
 
         /// <summary>
@@ -149,6 +150,7 @@ namespace DesktopNote
                 }
                 else {
                     LastDockedTo = DockStatus.None;
+                    RefreshExpandedDockedNoteCache();
                     return;
                 }
                 LastDockedTo = dockto;
@@ -190,6 +192,7 @@ namespace DesktopNote
             BeginAnimation(tgtpro, anim_move);
             BeginAnimation(OpacityProperty, anim_fade);
             BeginAnimation(DockedToProperty, anim_prop);
+            RefreshExpandedDockedNoteCache();
         }
 
         internal void UnDock()
@@ -305,8 +308,9 @@ namespace DesktopNote
         private const int VK_ESCAPE = 0x1B;
         private static IntPtr escapeHook = IntPtr.Zero;
         private static WinAPI.LowLevelKeyboardProc escapeHookProc;
+        private static volatile bool anyExpandedDockedNote;
 
-        private static bool AnyExpandedDockedNote()
+        private static bool ComputeAnyExpandedDockedNote()
         {
             if (App.MainWindows == null) return false;
             for (int i = 0; i < App.MainWindows.Count; i++) {
@@ -318,9 +322,23 @@ namespace DesktopNote
             return false;
         }
 
+        private static void RefreshExpandedDockedNoteCache()
+        {
+            anyExpandedDockedNote = ComputeAnyExpandedDockedNote();
+        }
+
+        private static bool AnyExpandedDockedNote()
+        {
+            if (!anyExpandedDockedNote) return false;
+            bool any = ComputeAnyExpandedDockedNote();
+            if (!any) anyExpandedDockedNote = false;
+            return any;
+        }
+
         internal static void InstallEscapeHook()
         {
             if (escapeHook != IntPtr.Zero) return;
+            RefreshExpandedDockedNoteCache();
             escapeHookProc = EscapeHookCallback;
             escapeHook = WinAPI.SetWindowsHookEx(WH_KEYBOARD_LL, escapeHookProc, WinAPI.GetModuleHandle(null), 0);
         }
@@ -336,7 +354,7 @@ namespace DesktopNote
 
         private static IntPtr EscapeHookCallback(int nCode, IntPtr wParam, IntPtr lParam)
         {
-            if (nCode >= 0 && wParam == (IntPtr)WM_KEYDOWN && Marshal.ReadInt32(lParam) == VK_ESCAPE) {
+            if (nCode >= 0 && wParam == (IntPtr)WM_KEYDOWN && Marshal.ReadInt32(lParam) == VK_ESCAPE && anyExpandedDockedNote) {
                 try {
                     IntPtr fg = WinAPI.GetForegroundWindow();
                     uint pid = 0;
@@ -364,6 +382,7 @@ namespace DesktopNote
         internal static void InstallOutsideClickDockHook()
         {
             if (dockMouseHook != IntPtr.Zero) return;
+            RefreshExpandedDockedNoteCache();
             dockMouseHookProc = OutsideClickDockCallback;
             dockMouseHook = WinAPI.SetWindowsHookExMouse(WH_MOUSE_LL, dockMouseHookProc, WinAPI.GetModuleHandle(null), 0);
         }
@@ -385,7 +404,7 @@ namespace DesktopNote
 
         private static IntPtr OutsideClickDockCallback(int nCode, IntPtr wParam, IntPtr lParam)
         {
-            if (nCode >= 0 && IsDockMouseDown(wParam) && AnyExpandedDockedNote()) {
+            if (nCode >= 0 && IsDockMouseDown(wParam) && anyExpandedDockedNote && AnyExpandedDockedNote()) {
                 try {
                     // 点击落在其他进程的窗口（桌面、其他程序、任务栏等）时，按 ESC 的判定逻辑收起展开的停靠便签；
                     // 落在本进程窗口（便签自身、格式栏、搜索框、菜单等）时不处理。
@@ -1495,9 +1514,15 @@ namespace DesktopNote
 
             //cleaning up
             UnregisterUndockShortcut();
+            NoteSearch.Unregister(RTB_Main);
+            if (freeCanvasController != null) {
+                foreach (RichTextBox editor in freeCanvasController.GetEditors())
+                    NoteSearch.Unregister(editor);
+            }
             SaveCountDownCancel.Cancel();
             CurrentSetting.PropertyChanged -= CurrentSetting_PropertyChanged;
             App.MainWindows.Remove(this);
+            RefreshExpandedDockedNoteCache();
             await SaveNoteTask;
             base.Close();
         }
@@ -1614,6 +1639,7 @@ namespace DesktopNote
                 Setting.Save();
             }
             App.MainWindows.Add(this);
+            RefreshExpandedDockedNoteCache();
             InitializeFreeCanvasFromSetting();
             NoteSearch.Register(RTB_Main, SearchHighlightLayer);
             UpdateSearchHighlights(false);
@@ -1625,6 +1651,7 @@ namespace DesktopNote
             if (e.PropertyName == nameof(Setting.AutoDock)) {
                 DockTimer?.Stop(); DockTimer = null;
                 UndockTimer?.Stop(); UndockTimer = null;
+                RefreshExpandedDockedNoteCache();
             }
         }
 
@@ -1698,6 +1725,7 @@ namespace DesktopNote
                 win.LastDockedTo = DockStatus.None;
                 i += 1;
             }
+            RefreshExpandedDockedNoteCache();
         }
 
         private void TM_RateNotice_Click(object sender, RoutedEventArgs e)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -65,19 +66,24 @@ namespace DesktopNote
 
         private void HookEvents()
         {
-            rtb.TextChanged += delegate { InvalidateVisual(); };
-            rtb.SelectionChanged += delegate { InvalidateVisual(); };
-            rtb.SizeChanged += delegate { InvalidateVisual(); };
+            rtb.TextChanged += delegate { RequestInvalidate(); };
+            rtb.SizeChanged += delegate { RequestInvalidate(); };
             rtb.AddHandler(ScrollViewer.ScrollChangedEvent,
-                new ScrollChangedEventHandler(delegate { InvalidateVisual(); }));
-            rtb.LayoutUpdated += delegate {
-                if (invalidatePending) return;
-                invalidatePending = true;
-                rtb.Dispatcher.BeginInvoke(new Action(delegate {
-                    invalidatePending = false;
-                    InvalidateVisual();
-                }), System.Windows.Threading.DispatcherPriority.Background);
-            };
+                new ScrollChangedEventHandler(delegate { RequestInvalidate(); }));
+            DependencyPropertyDescriptor.FromProperty(Control.FontSizeProperty, typeof(RichTextBox))
+                .AddValueChanged(rtb, delegate { RequestInvalidate(); });
+            DependencyPropertyDescriptor.FromProperty(Control.FontFamilyProperty, typeof(RichTextBox))
+                .AddValueChanged(rtb, delegate { RequestInvalidate(); });
+        }
+
+        private void RequestInvalidate()
+        {
+            if (invalidatePending) return;
+            invalidatePending = true;
+            rtb.Dispatcher.BeginInvoke(new Action(delegate {
+                invalidatePending = false;
+                InvalidateVisual();
+            }), System.Windows.Threading.DispatcherPriority.Background);
         }
 
         private Brush GetBackgroundBrush()
@@ -161,6 +167,25 @@ namespace DesktopNote
             return cp >= 0x1F3FB && cp <= 0x1F3FF;
         }
 
+        private static bool IsCjk(int cp)
+        {
+            // Skip CJK text ranges that cannot contain color emoji. Keep CJK symbols/enclosed
+            // characters (0x3000-0x303F, 0x3200-0x32FF) so symbols such as 〰 and ㊗ still render.
+            return (cp >= 0x2E80 && cp <= 0x2FDF) ||
+                   (cp >= 0x3040 && cp <= 0x31FF) ||
+                   (cp >= 0x3400 && cp <= 0x4DBF) ||
+                   (cp >= 0x4E00 && cp <= 0x9FFF) ||
+                   (cp >= 0xA000 && cp <= 0xA4CF) ||
+                   (cp >= 0xAC00 && cp <= 0xD7AF) ||
+                   (cp >= 0xF900 && cp <= 0xFAFF) ||
+                   (cp >= 0x20000 && cp <= 0x2A6DF) ||
+                   (cp >= 0x2A700 && cp <= 0x2B73F) ||
+                   (cp >= 0x2B740 && cp <= 0x2B81F) ||
+                   (cp >= 0x2B820 && cp <= 0x2EBEF) ||
+                   (cp >= 0x2F800 && cp <= 0x2FA1F) ||
+                   (cp >= 0x30000 && cp <= 0x323AF);
+        }
+
         private void DrawRun(Run run, DrawingContext dc, Brush background)
         {
             string text = run.Text;
@@ -213,7 +238,7 @@ namespace DesktopNote
                     }
                 }
 
-                if (!complex && cp > 0x7F && ColorEmoji.HasColorGlyph(cp)) {
+                if (!complex && cp > 0x7F && !IsCjk(cp) && ColorEmoji.HasColorGlyph(cp)) {
                     EmojiBitmap emoji = ColorEmoji.GetImage(cp, fontSize);
                     if (emoji != null) {
                         TextPointer start = run.ContentStart.GetPositionAtOffset(i, LogicalDirection.Forward);

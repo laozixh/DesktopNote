@@ -21,6 +21,9 @@ namespace DesktopNote
             internal RichTextBox Rtb;
             internal Canvas Overlay;
             internal string Term = "";
+            internal TextChangedEventHandler TextChangedHandler;
+            internal SizeChangedEventHandler SizeChangedHandler;
+            internal ScrollChangedEventHandler ScrollChangedHandler;
         }
 
         private static readonly Dictionary<RichTextBox, Session> sessions = new Dictionary<RichTextBox, Session>();
@@ -46,11 +49,27 @@ namespace DesktopNote
             overlay.IsHitTestVisible = false;
             overlay.ClipToBounds = true;
 
-            rtb.TextChanged += delegate { RefreshSession(s, false); };
-            rtb.SizeChanged += delegate { RefreshSession(s, false); };
-            rtb.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(delegate {
-                RefreshSession(s, false);
-            }));
+            s.TextChangedHandler = new TextChangedEventHandler(delegate { RefreshSession(s, false); });
+            s.SizeChangedHandler = new SizeChangedEventHandler(delegate { RefreshSession(s, false); });
+            s.ScrollChangedHandler = new ScrollChangedEventHandler(delegate { RefreshSession(s, false); });
+            rtb.TextChanged += s.TextChangedHandler;
+            rtb.SizeChanged += s.SizeChangedHandler;
+            rtb.AddHandler(ScrollViewer.ScrollChangedEvent, s.ScrollChangedHandler);
+        }
+
+        internal static void Unregister(RichTextBox rtb)
+        {
+            if (rtb == null) return;
+            Session s;
+            if (!sessions.TryGetValue(rtb, out s)) return;
+            sessions.Remove(rtb);
+            if (s.TextChangedHandler != null) rtb.TextChanged -= s.TextChangedHandler;
+            if (s.SizeChangedHandler != null) rtb.SizeChanged -= s.SizeChangedHandler;
+            if (s.ScrollChangedHandler != null) rtb.RemoveHandler(ScrollViewer.ScrollChangedEvent, s.ScrollChangedHandler);
+            if (s.Overlay != null) s.Overlay.Children.Clear();
+            s.Term = "";
+            s.Rtb = null;
+            s.Overlay = null;
         }
 
         internal static void SetTerm(RichTextBox rtb, string term, bool scrollFirst)
@@ -69,7 +88,7 @@ namespace DesktopNote
 
         private static void RefreshSession(Session s, bool scrollFirst)
         {
-            if (string.IsNullOrEmpty(s.Term)) return;
+            if (s.Rtb == null || string.IsNullOrEmpty(s.Term)) return;
             Redraw(s, scrollFirst);
         }
 

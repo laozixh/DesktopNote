@@ -28,6 +28,9 @@ namespace DesktopNote
         private static Dictionary<string, byte[]> tables;
         private static readonly Dictionary<string, EmojiBitmap> cache =
             new Dictionary<string, EmojiBitmap>();
+        private static readonly Dictionary<int, bool> colorGlyphCache =
+            new Dictionary<int, bool>();
+        private static readonly int[][] EmptyLayers = new int[0][];
 
         private static void EnsureLoaded()
         {
@@ -76,18 +79,17 @@ namespace DesktopNote
             return (uint)((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]);
         }
 
-        private static List<int[]> GetLayers(ushort glyphId)
+        private static int[][] GetLayers(ushort glyphId)
         {
-            var layers = new List<int[]>();
-            if (tables == null) return layers;
+            if (tables == null) return EmptyLayers;
             byte[] colr;
-            if (!tables.TryGetValue("COLR", out colr) || colr.Length < 14) return layers;
+            if (!tables.TryGetValue("COLR", out colr) || colr.Length < 14) return EmptyLayers;
 
             int numBase = ReadUInt16(colr, 2);
             int baseOff = (int)ReadUInt32(colr, 4);
             int layerOff = (int)ReadUInt32(colr, 8);
             int numLayer = ReadUInt16(colr, 12);
-            if (baseOff < 0 || layerOff < 0) return layers;
+            if (baseOff < 0 || layerOff < 0) return EmptyLayers;
 
             for (int i = 0; i < numBase; i++) {
                 int r = baseOff + i * 6;
@@ -96,14 +98,16 @@ namespace DesktopNote
                 if (g != glyphId) continue;
                 int first = ReadUInt16(colr, r + 2);
                 int count = ReadUInt16(colr, r + 4);
+                if (count <= 0) return EmptyLayers;
+                var layers = new List<int[]>(count);
                 for (int j = 0; j < count && first + j < numLayer; j++) {
                     int lr = layerOff + (first + j) * 4;
                     if (lr + 4 > colr.Length) break;
                     layers.Add(new int[] { ReadUInt16(colr, lr), ReadUInt16(colr, lr + 2) });
                 }
-                break;
+                return layers.Count == 0 ? EmptyLayers : layers.ToArray();
             }
-            return layers;
+            return EmptyLayers;
         }
 
         private static Color PaletteColor(int index)
@@ -134,24 +138,27 @@ namespace DesktopNote
 
         internal static bool HasColorGlyph(int codepoint)
         {
+            bool cached;
+            if (colorGlyphCache.TryGetValue(codepoint, out cached)) return cached;
             ushort gid;
-            if (!TryGetGlyph(codepoint, out gid)) return false;
-            return GetLayers(gid).Count > 0;
+            bool result = TryGetGlyph(codepoint, out gid) && GetLayers(gid).Length > 0;
+            colorGlyphCache[codepoint] = result;
+            return result;
         }
 
         internal static EmojiBitmap GetImage(int codepoint, double fontSize)
         {
             if (fontSize <= 0) return null;
-            ushort gid;
-            if (!TryGetGlyph(codepoint, out gid)) return null;
-            List<int[]> layers = GetLayers(gid);
-            if (layers.Count == 0) return null;
-
             int halfPoints = (int)Math.Round(fontSize * 2.0);
             if (halfPoints < 4) return null;
             string key = codepoint.ToString("X", CultureInfo.InvariantCulture) + ":" + halfPoints.ToString(CultureInfo.InvariantCulture);
             EmojiBitmap cached;
             if (cache.TryGetValue(key, out cached)) return cached;
+
+            ushort gid;
+            if (!TryGetGlyph(codepoint, out gid)) return null;
+            int[][] layers = GetLayers(gid);
+            if (layers.Length == 0) return null;
 
             try {
                 double scale = 2.0;
