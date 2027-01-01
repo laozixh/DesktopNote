@@ -72,6 +72,10 @@ Note content will be auto saved to application root by default but you can chang
 You will be directed to the homepage if you click OK.</sys:String>
     <sys:String x:Key="msgbox_load_error">There was an error loading the note contents at {0}.
 Please refer to the backup file for recovery at {1}.</sys:String>
+    <sys:String x:Key="msgbox_load_recovered">The note file was corrupted and has been recovered from the previous backup: {0}.
+Backup file: {1}</sys:String>
+    <sys:String x:Key="msgbox_load_recovered_text">The note file was corrupted and has been recovered from the plain text backup (formatting may be lost): {0}.
+Backup file: {1}</sys:String>
     <sys:String x:Key="msgbox_run_from_network">Please do not run this program from a network location. Copy to a local drive first.
 Program will exit now.</sys:String>
     <sys:String x:Key="msgbox_searched_to_end">Search has reached the end of the document.</sys:String>

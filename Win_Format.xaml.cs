@@ -492,6 +492,8 @@ namespace DesktopNote
                 case MessageBoxResult.Yes:
                     File.Delete(MainWin.CurrentSetting.Doc_Location);
                     File.Delete(MainWin.CurrentSetting.Bak_Location);
+                    File.Delete(MainWin.CurrentSetting.Doc_Location + ".bak");
+                    File.Delete(MainWin.CurrentSetting.Doc_Location + ".tmp");
                     Setting.NoteList.Remove(MainWin.CurrentSetting.Doc_Location);
                     MainWin.Close(true); FadeOut(); break;
                 case MessageBoxResult.No:

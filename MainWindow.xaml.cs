@@ -1766,6 +1766,14 @@ namespace DesktopNote
                 IsResizing = true;
             else if (msg == 0x232) //WM_EXITSIZEMOVE
                 IsResizing = false;
+            else if (msg == 0x0011) //WM_QUERYENDSESSION
+            {
+                //系统关机/重启前同步保存并强制落盘，避免未保存或写入中断导致笔记损坏
+                try { SaveNote(this); }
+                catch { }
+                handled = true;
+                return new IntPtr(1);
+            }
             else if (msg == 0x0312) //WM_HOTKEY
             {
                 if (wParam.ToInt32() == UndockHotkeyId) {

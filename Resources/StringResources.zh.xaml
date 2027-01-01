@@ -72,6 +72,10 @@
 点击确定打开程序主页。</sys:String>
     <sys:String x:Key="msgbox_load_error">载入如下笔记内容时发生错误：{0}。
 笔记内容的文本副本可在以下位置找到：{1}。</sys:String>
+    <sys:String x:Key="msgbox_load_recovered">笔记内容文件已损坏，已自动从上一版备份恢复：{0}。
+备份文件：{1}</sys:String>
+    <sys:String x:Key="msgbox_load_recovered_text">笔记内容文件已损坏，已从纯文本备份恢复（格式可能丢失）：{0}。
+备份文件：{1}</sys:String>
     <sys:String x:Key="msgbox_run_from_network">请勿从网络位置运行此程序。请将程序复制到本地后再执行。
 点击确定退出。</sys:String>
     <sys:String x:Key="msgbox_searched_to_end">搜索已达文档末尾。</sys:String>

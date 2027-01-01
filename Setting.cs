@@ -55,6 +55,8 @@ namespace DesktopNote
                         File.Exists(doc_location + ".txt") && !File.Exists(value + ".txt")) {
                         File.Move(doc_location, value);
                         File.Move(doc_location + ".txt", value + ".txt");
+                        if (File.Exists(doc_location + ".bak") && !File.Exists(value + ".bak"))
+                            File.Move(doc_location + ".bak", value + ".bak");
                         doc_location = value;
                         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Doc_Location)));
                     }

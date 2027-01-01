@@ -155,6 +155,9 @@ namespace DesktopNote
             bool opened = false;
             foreach (var file in files) {
                 if (file.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) continue;
+                if (file.EndsWith(".bak", StringComparison.OrdinalIgnoreCase)) continue;
+                if (file.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                if (file.IndexOf(".corrupt-", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                 try {
                     var win = Helpers.OpenNote(file);
                     if (win != null) {
